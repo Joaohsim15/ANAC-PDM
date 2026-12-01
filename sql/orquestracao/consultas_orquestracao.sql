@@ -22,3 +22,11 @@ FROM `${PROJECT_ID}.tf_anac.tb_anac_orquestracao_log`
 WHERE DATE(executado_em) >= DATE_SUB(CURRENT_DATE(), INTERVAL 7 DAY)
 GROUP BY workflow
 ORDER BY workflow;
+
+-- 3. Execucoes das ultimas 2 h, uma por linha (a sessao em curso, sem o
+--    historico de quando a infraestrutura estava desligada de proposito)
+SELECT executado_em, workflow, status, mensagem
+FROM `${PROJECT_ID}.tf_anac.tb_anac_orquestracao_log`
+WHERE DATE(executado_em) >= DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY)
+  AND executado_em >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 2 HOUR)
+ORDER BY executado_em DESC;
