@@ -9,9 +9,10 @@ observações meteorológicas **METAR** dos aeroportos.
 
 | | |
 | --- | --- |
-| Apresentação do T2 | <https://joaohsim15.github.io/ANAC-PDM/docs/apresentacao/t2-apresentacao.html> |
+| Guia do Trabalho Final | [`docs/tf-operacao.md`](docs/tf-operacao.md): ligar, desligar e demonstrar |
 | API no Cloud Run | <https://anac-api-945558234213.us-central1.run.app> — **privada**, ver [Chamar a API](#chamar-a-api) |
-| Versão entregue no T2 | tag [`v2-streaming`](https://github.com/Joaohsim15/ANAC-PDM/tree/v2-streaming) |
+| Workflows do n8n | [`orchestration/n8n/workflows/`](orchestration/n8n/workflows/) (JSON exportável) |
+| Versões entregues | tags [`v1-medallion`](https://github.com/Joaohsim15/ANAC-PDM/tree/v1-medallion), [`v2-streaming`](https://github.com/Joaohsim15/ANAC-PDM/tree/v2-streaming), `v3-final` |
 
 ---
 
@@ -31,44 +32,75 @@ O projeto é **um único sistema** construído em três incrementos.
 | --- | --- | --- | --- |
 | [Trabalho 1](docs/enunciados/trabalho-1.md) | 11/09/2026 | Arquitetura Medallion no BigQuery + modelo em BigQuery ML | `v1-medallion` |
 | [Trabalho 2](docs/enunciados/trabalho-2.md) | 23/10/2026 | Arquitetura híbrida: METAR em streaming (Pub/Sub + Dataflow); modelo no Vertex AI; API REST no Cloud Run | `v2-streaming` |
-| [Trabalho Final](docs/enunciados/trabalho-final.md) | 04/12/2026 | Dataflow chama a API em tempo real e enriquece o evento; orquestração | `v3-final` |
+| [Trabalho Final](docs/enunciados/trabalho-final.md) | 04/12/2026 | Dataflow chama a API em tempo real e enriquece o evento; Gold de predições; orquestração com n8n | `v3-final` |
 
-## Arquitetura (T2)
+## Arquitetura (Trabalho Final)
 
-Dois pipelines que se encontram no modelo:
+Batch, streaming, serviço do modelo e orquestração formam um único sistema:
 
-```text
-BATCH · histórico 2016–2024 (muda uma vez por mês)
+```mermaid
+flowchart LR
+    subgraph batch["Batch · histórico 2016–2024"]
+        CSV[("CSV VRA + METAR")] --> GCS[("Cloud Storage")]
+        GCS --> BR["Bronze"] --> SV["Silver"] --> GD["Gold<br/>features + clima"]
+        GD --> BQML["BigQuery ML<br/>M1 boosted tree"]
+    end
 
-  CSV VRA + METAR ─▶ Cloud Storage ─▶ Bronze ─▶ Silver ─▶ Gold ─▶ BigQuery ML ─▶ Vertex AI
-                     (por lote)       (external) (tipada) (features   (treino)     Model Registry
-                                                           + clima)                 + Endpoint
-                                                                                        ▲
-STREAMING · tempo real (uma observação por hora por aeroporto)                         │
-                                                                                        │
-  Gerador METAR ─▶ Pub/Sub ─▶ Dataflow ─▶ BigQuery: tb_anac_stream_metar               │
-                  anac-metar  (valida)    (mesmo dataset da Silver de METAR)            │
-                                 │                                                      │
-                                 └─▶ anac-metar-dlq  (inválidas, com o motivo)          │
-                                                                                        │
-SERVING                                                                                 │
-                                                                                        │
-  Cliente ── HTTP POST (voo + clima) ──▶ Cloud Run: anac-api ── /predict ───────────────┘
-                                                             └─ /explain ─▶ BigQuery ML
+    subgraph serving["Serviço do modelo"]
+        BQML -->|registro direto| EP["Vertex AI<br/>Endpoint"]
+        API["Cloud Run · anac-api<br/>/predict · /predict/lote · /explain"] --> EP
+    end
+
+    subgraph stream["Streaming com inferência"]
+        SIM["Cloud Run Job<br/>simulador de voos"] --> PSV[("Pub/Sub<br/>anac-voos")]
+        PSM[("Pub/Sub<br/>anac-metar")] --> DF
+        PSV --> DF["Dataflow anac-stream<br/>valida · BatchElements"]
+        DF -->|"HTTP POST em lote<br/>retry + backoff"| API
+        DF --> SP[("tb_anac_stream_voos_predicoes<br/>tb_anac_stream_metar")]
+        DF -->|falhas| DLQ[("dead-letter<br/>anac-voos-dlq · anac-metar-dlq")]
+    end
+
+    subgraph analytics["Integração analítica"]
+        SP --> GP[("Gold · tb_anac_gold_predicoes_voos<br/>predição × atraso real")]
+        GD --> GP
+    end
+
+    subgraph orch["Orquestração · n8n no Cloud Run + Cloud SQL"]
+        N1["TF-01 dispara o simulador<br/>e confere o resultado"]
+        N2["TF-02 saúde a cada 15 min"]
+        N3["TF-03 reprocessamento diário"]
+        N0["TF-00 erros → log"]
+    end
+
+    GD -.-> SIM
+    N1 -.-> SIM
+    N2 -.-> API & EP & DF & SP
+    N3 -.->|MERGE| GP
 ```
 
 - **Batch** organiza 9 anos de voos e clima em camadas Medallion, junta a
   observação METAR mais recente antes de cada partida e treina o modelo.
-- **Streaming** recebe cada observação nova, valida contra o contrato de
-  features e grava no mesmo dataset do histórico. Mensagens fora do contrato vão
-  para um tópico de dead-letter, com o payload original e o motivo.
-- **Serving**: a API valida o pedido, consulta o endpoint do Vertex AI e devolve
-  a probabilidade. O modelo é registrado direto do BigQuery ML no Vertex, sem
-  exportar arquivo.
+- **Streaming com inferência**: o simulador relê os voos programados de um dia
+  histórico e os publica em `anac-voos`. O Dataflow valida cada evento contra
+  o contrato, agrupa os eventos em lotes e chama a API do Cloud Run uma vez por
+  lote. Cada evento ganha a probabilidade de atraso, o nível de risco e o
+  instante da predição, e vai para o BigQuery. Falha transitória da API é
+  repetida com backoff exponencial. O que não se resolve vai para o
+  dead-letter, com o motivo, sem derrubar o pipeline. O METAR continua
+  chegando em streaming pelo mesmo job.
+- **Serviço**: a API valida o pedido, imputa as médias de treino nos nulos e
+  consulta o endpoint do Vertex. O modelo vem direto do BigQuery ML para o
+  Vertex, sem arquivo exportado.
+- **Integração analítica**: uma procedure deduplica as predições, junta o
+  atraso real da Gold e grava a Gold de predições. Dali sai a acurácia **em
+  produção**, não só a da avaliação offline.
+- **Orquestração**: quatro workflows n8n disparam o gerador, checam a saúde de
+  Cloud Run, Vertex, Dataflow e BigQuery, reprocessam a Gold todo dia e
+  registram tudo em `tb_anac_orquestracao_log`.
 
 [`schemas/features.json`](schemas/features.json) é o contrato único de features,
-usado pela Gold, pelo `CREATE MODEL`, pela API e pelo Dataflow: 10 variáveis do
-voo e 9 de clima.
+usado pela Gold, pelo `CREATE MODEL`, pela API, pelo Dataflow e pelos dois
+simuladores: 10 variáveis do voo e 9 de clima.
 
 ### Particionamento
 
@@ -78,19 +110,25 @@ voo e 9 de clima.
 | Silver e Gold de voos | dia do voo | companhia, aeroporto de origem | consultas e corte de treino filtram por período |
 | Silver de METAR | dia da observação | aeroporto | o cruzamento com voos busca um aeroporto numa janela de horas |
 | `tb_anac_stream_metar` | dia do evento | aeroporto | o monitoramento lê só o dia corrente |
+| `tb_anac_stream_voos_predicoes` | dia do evento | companhia, aeroporto de origem | o monitoramento lê o dia corrente; a Gold de predições lê a última semana |
+| `tb_anac_gold_predicoes_voos` | dia do evento | companhia, aeroporto de origem | o `MERGE` diário e as métricas olham 7 dias |
+| `tb_anac_orquestracao_log` | dia da execução (expira em 90 dias) | workflow, status | alertas do dia filtram por status |
 
 ## Estrutura do repositório
 
 ```text
 api/                  # API FastAPI + Dockerfile + cloudbuild.yaml (Cloud Run)
 streaming/
-  producer/           # gerador de eventos METAR -> Pub/Sub
-  dataflow/           # pipeline Apache Beam: Pub/Sub -> validacao -> BigQuery + dead-letter
+  producer/           # simuladores de voos (Cloud Run Job) e de METAR -> Pub/Sub
+  dataflow/           # pipeline Beam: validacao, chamada a API em lote, BigQuery + dead-letter
+orchestration/n8n/    # Dockerfile, entrypoint e workflows n8n exportados (JSON)
 schemas/features.json # contrato de features (fonte unica)
 sql/
   bronze/ silver/ gold/ ml/ streaming/   # uma pasta por camada
+  orquestracao/       # log dos workflows e view de saude lida pelo n8n
 scripts/              # ingestao batch: download, validacao de contagem, upload ao GCS
-  t2/                 # liga/desliga dos recursos do T2 e comandos da demo
+  t2/                 # endpoint do Vertex, API e streaming de METAR
+  tf/                 # Trabalho Final: tabelas, simulador, Dataflow integrado, n8n
 notebooks/            # criacao da Bronze e da Silver de voos (T1)
 terraform/            # dataset, Pub/Sub, Artifact Registry, buckets
 docs/                 # PRD, enunciados, guia de operacao, apresentacoes
@@ -133,6 +171,20 @@ cd terraform && terraform init -backend-config="bucket=<PROJECT_ID>-anac-tfstate
 Desligar ao terminar: `dataflow_drain_metar.sh` e `vertex_undeploy.sh`. Guia
 completo, com custos e roteiro da demo: [`docs/t2-operacao.md`](docs/t2-operacao.md).
 
+### Trabalho Final: inferência em streaming e orquestração
+
+```bash
+./scripts/tf/tables.sh              # tabelas, views e procedure do TF
+./scripts/tf/simulador_deploy.sh    # Cloud Run Job do simulador de voos
+./scripts/tf/n8n_setup.sh           # Cloud SQL Postgres + segredos (uma vez)
+./scripts/tf/n8n_deploy.sh --demo   # n8n com os workflows do repositorio
+./scripts/tf/dataflow_start.sh      # job com os ramos de METAR e de voos
+```
+
+Na UI do n8n, *TF-01 · Fluxo em tempo real* dispara o simulador e confere as
+predições no BigQuery. Guia completo, custos e roteiro da demo:
+[`docs/tf-operacao.md`](docs/tf-operacao.md).
+
 ### Testes
 
 ```bash
@@ -164,8 +216,8 @@ curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
 
 Resposta: `{"prob_atraso": 0.61, "modelo": "vertex:...", "latencia_ms": ..., ...}`.
 A documentação interativa, com exemplos prontos, fica em `/docs`. Rotas:
-`GET /health`, `POST /predict` e `POST /explain` (peso de cada variável na
-previsão).
+`GET /health`, `POST /predict`, `POST /predict/lote` (até 100 voos numa chamada,
+usada pelo Dataflow) e `POST /explain` (peso de cada variável na previsão).
 
 ## Os dados
 
@@ -192,6 +244,7 @@ Ressalvas que moldaram o projeto:
 
 | Documento | Conteúdo |
 | --- | --- |
+| [`docs/tf-operacao.md`](docs/tf-operacao.md) | Como ligar, desligar e demonstrar o Trabalho Final |
 | [`docs/t2-operacao.md`](docs/t2-operacao.md) | Como ligar, desligar e demonstrar o T2 |
 | [`docs/PRD.md`](docs/PRD.md) | Requisitos, métricas, modelo de dados e decisões |
 | [`docs/bronze_silver.md`](docs/bronze_silver.md) | Tratamento do schema instável do VRA |
@@ -207,5 +260,8 @@ Ressalvas que moldaram o projeto:
 ## Segurança
 
 Nenhuma credencial, chave de serviço ou token é versionado; a configuração local
-fica em `.env` e `terraform/terraform.tfvars`, fora do Git. O id do projeto GCP
+fica em `.env` e `terraform/terraform.tfvars`, fora do Git. A senha do banco e a
+chave de criptografia do n8n são geradas direto no Secret Manager, e os
+workflows obtêm token pelo servidor de metadados do Cloud Run, sem credencial
+guardada no n8n. O id do projeto GCP
 aparece no código e na documentação, o que não dá acesso a nada sem credencial.
