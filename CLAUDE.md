@@ -14,8 +14,8 @@ apresentação ao vivo em produção:
 | Entrega | Data | Escopo | Situação |
 | --- | --- | --- | --- |
 | T1 | 11/09/2026 | Medallion no BigQuery + BigQuery ML (SQL puro) | ✅ entregue — tag `v1-medallion` |
-| T2 | 23/10/2026 | Pub/Sub + Dataflow → BigQuery; Vertex AI; API no Cloud Run | 🟡 em andamento — ver "Estado atual" |
-| TF | 04/12/2026 | Dataflow chama a API em tempo real, enriquece e persiste; orquestrado com n8n | ⚪ não iniciado |
+| T2 | 23/10/2026 | Pub/Sub + Dataflow → BigQuery; Vertex AI; API no Cloud Run | ✅ entregue (apresentado em 06/11) — tag `v2-streaming` |
+| TF | 04/12/2026 | Dataflow chama a API em tempo real, enriquece e persiste; orquestrado com n8n | 🟡 implementado e ensaiado em 01/12 — ver "Trabalho Final" |
 
 ## Estado atual (04/11/2026)
 
@@ -162,9 +162,36 @@ exigido não foi concluído; a IEM não exige cadastro nem chave. Detalhe em
 
 O streaming de voos (Pub/Sub `anac-voos` → Dataflow → `tb_anac_stream_eventos`,
 testado em 09/10) foi removido do código em 21/10, substituído pelo de METAR.
-Não reativar sem decisão do grupo. Para o TF ("o Dataflow chama a API"), o
-desenho coerente é: a cada METAR novo, recalcular a probabilidade dos voos
-programados das próximas horas naquele aeródromo — ainda não combinado.
+Em 01/12 o streaming de voos voltou, por decisão do usuário, com outro desenho
+(ver "Trabalho Final" abaixo).
+
+## Trabalho Final (01/12/2026)
+
+Guia: [`docs/tf-operacao.md`](docs/tf-operacao.md). Decidido pelo usuário em
+01/12: **o evento que dispara a predição é o voo programado** (reativa o
+streaming de voos). O desenho "METAR dispara recálculo" foi descartado pelo
+prazo.
+
+- `simulator_voos.py` (Cloud Run Job `anac-simulador-voos`) relê um dia de
+  avaliação da Gold com clima, **sem rótulo**, e publica em `anac-voos`.
+- O job Dataflow `anac-stream` tem os dois ramos (METAR e voos) e substitui o
+  `anac-stream-metar`; os dois juntos dividiriam a assinatura de METAR. O ramo
+  de voos usa `BatchElements` → `POST /predict/lote` com retry exponencial →
+  `tb_anac_stream_voos_predicoes`. As falhas vão para `anac-voos-dlq`, com
+  `etapa`.
+- `sp_anac_reprocessar_predicoes` faz `MERGE` idempotente em
+  `tb_anac_gold_predicoes_voos`, com o atraso real.
+- n8n **2.49.9** em `anac-n8n` (Cloud Run), Cloud SQL `anac-n8n-pg`
+  (Postgres 17, db-f1-micro) e segredos no Secret Manager. Quatro workflows
+  (TF-00 a TF-03) ficam versionados em `orchestration/n8n/workflows/` e são
+  importados e publicados a cada boot. O alerta é só uma linha em
+  `tb_anac_orquestracao_log` (decisão do usuário: sem Discord nem e-mail).
+  A imagem é construída com **Kaniko**: o builder Docker do Cloud Build
+  recusa as camadas da imagem do n8n.
+- A conta padrão do Compute recebeu `roles/run.invoker` na `anac-api`.
+- Ensaio de 01/12: 120/120 voos com predição, latência p95 da API de 204 ms,
+  publicação → predição p95 de 3,1 s, inválido no dead-letter e `MERGE`
+  idempotente com 120/120 reconciliados.
 
 ## Ambiente GCP — leia antes de mexer
 
@@ -185,7 +212,8 @@ programados das próximas horas naquele aeródromo — ainda não combinado.
   O Pub/Sub `aula-pdm-anac` **não serve ao T2**: grava direto no BigQuery, sem
   Dataflow. Antes de reaproveitar qualquer recurso existente, confira a origem.
 - **Recursos cobrados por hora** ficam fora do Terraform e são ligados e
-  desligados por `scripts/t2/`: o modelo no endpoint do Vertex, o job Dataflow e
+  desligados por `scripts/t2/` e `scripts/tf/` (este inclui o Cloud SQL do
+  n8n: `n8n_sql.sh parar`): o modelo no endpoint do Vertex, o job Dataflow e
   o Cloud Run com `min-instances=1`. Ao terminar uma sessão, nada disso pode
   ficar ligado. Implantar modelo no endpoint é ação cobrada: confirme com o
   usuário antes.
