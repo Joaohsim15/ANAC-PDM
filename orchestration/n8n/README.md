@@ -44,6 +44,10 @@ fixa nenhum deles.
   estado dos outros.
 - Verificação reprovada lança erro de propósito: a execução fica vermelha na
   UI e o TF-00 registra o alerta.
+- O n8n só aciona o *error workflow* em execuções automáticas (agendamento).
+  Uma execução manual que falha fica vermelha na UI, mas não passa pelo TF-00.
+  Por isso o alerta é demonstrado pelo TF-02 agendado: com o Dataflow
+  drenando, ele grava `falha` (a própria checagem) e o TF-00 grava `erro`.
 - O TF-01 não dispara o simulador se a API ou o Dataflow não estiverem de pé:
   os eventos ficariam parados no Pub/Sub.
 
