@@ -1,0 +1,446 @@
+{
+  "id": "AnacTf02Saude001",
+  "name": "TF-02 · Monitoramento de saude",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TF-02 · Monitoramento de saude\nA cada 15 min (e sob demanda) confere as quatro pecas do caminho em tempo real:\n- **Cloud Run**: `GET /health` da API, com token de identidade;\n- **Vertex AI**: o endpoint tem modelo implantado;\n- **Dataflow**: o job de streaming esta `RUNNING`;\n- **BigQuery**: frescor e lag das tabelas de streaming e dead-letters (`vw_anac_saude_streaming`).\n\nCada checagem continua mesmo se a anterior falhar. O resultado vai para `tb_anac_orquestracao_log`; havendo alerta, a execucao termina em erro e o TF-00 registra.",
+        "height": 360,
+        "width": 640,
+        "color": 7
+      },
+      "id": "901a330a-c108-5ca0-875d-7a6bc675ecd5",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "0f6de776-4dac-5fdd-8a50-4a51ca8c2c50",
+      "name": "A cada 15 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1626131f-95c7-5cd4-ab98-53c5ed319bff",
+      "name": "Verificar agora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata-Flavor",
+              "value": "Google"
+            }
+          ]
+        }
+      },
+      "id": "d85cff09-ad59-5a9b-81dd-9316f02c9eb6",
+      "name": "Token GCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience={{ $env.ANAC_API_URL }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata-Flavor",
+              "value": "Google"
+            }
+          ]
+        }
+      },
+      "id": "184d9e82-792f-50f5-a85b-5dd8c0885e57",
+      "name": "Token da API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.ANAC_API_URL }}/health",
+        "options": {
+          "timeout": 20000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token da API').first().json.data }}"
+            }
+          ]
+        }
+      },
+      "id": "3eb19e76-d1fc-5043-82a5-fae44639c1ef",
+      "name": "Cloud Run: API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://{{ $env.ANAC_REGION }}-aiplatform.googleapis.com/v1/projects/{{ $env.ANAC_PROJECT_ID }}/locations/{{ $env.ANAC_REGION }}/endpoints?filter=display_name%3D%22{{ $env.ANAC_VERTEX_ENDPOINT_NAME }}%22",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        }
+      },
+      "id": "a17ad8a0-b852-5bd6-b55c-a5a4689e8412",
+      "name": "Vertex AI: endpoint",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://dataflow.googleapis.com/v1b3/projects/{{ $env.ANAC_PROJECT_ID }}/locations/{{ $env.ANAC_REGION }}/jobs?filter=ACTIVE",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        }
+      },
+      "id": "5f36278a-fff1-5ae8-8f96-b5dd8ae7dd4a",
+      "name": "Dataflow: jobs ativos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\nconst ds = $env.ANAC_DATASET || 'tf_anac';\nconst sql = `\nSELECT fluxo, eventos_15min, ultimo_ingest, segundos_desde_ultimo, lag_p95_s, latencia_api_p95_ms, repeticoes_api\nFROM \\`${$env.ANAC_PROJECT_ID}.${ds}.vw_anac_saude_streaming\\`\nORDER BY fluxo`;\nreturn [{ json: { body: bq(sql) } }];\n"
+      },
+      "id": "73e8dfa4-55b7-5eb0-9d54-e401ca2356ec",
+      "name": "Consulta de frescor",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "b8063894-76f4-5d75-bdee-0d3fbf3fd1af",
+      "name": "BigQuery: frescor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        80
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\n// linhas de uma resposta do jobs.query como objetos {coluna: valor}\nfunction linhas(resp) {\n  if (!resp.jobComplete) throw new Error('consulta ao BigQuery nao terminou no prazo');\n  const campos = (resp.schema?.fields ?? []).map(f => f.name);\n  return (resp.rows ?? []).map(r => Object.fromEntries(r.f.map((c, i) => [campos[i], c.v])));\n}\n\n// INSERT no log de orquestracao (tb_anac_orquestracao_log)\nfunction registro(workflow, status, mensagem, detalhe) {\n  const ds = $env.ANAC_DATASET || 'tf_anac';\n  return bq(\n    `INSERT INTO \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_orquestracao_log\\`\n       (executado_em, workflow, execucao_id, status, mensagem, detalhe)\n     VALUES (CURRENT_TIMESTAMP(), @workflow, @execucao_id, @status, @mensagem, @detalhe)`,\n    { workflow, execucao_id: String($execution.id), status, mensagem, detalhe: JSON.stringify(detalhe) },\n  );\n}\n\n// cada checagem vira {servico, ok, detalhe}; uma falha nao esconde as outras\nconst checks = [];\nconst api = $('Cloud Run: API').first().json;\nchecks.push({ servico: 'cloud_run_api', ok: api.status === 'ok', detalhe: api.status ?? api.error?.message ?? 'sem resposta' });\n\nconst ep = ($('Vertex AI: endpoint').first().json.endpoints ?? [])[0];\nconst implantados = ep?.deployedModels?.length ?? 0;\nchecks.push({ servico: 'vertex_endpoint', ok: implantados > 0, detalhe: ep ? `${implantados} modelo(s) implantado(s)` : 'endpoint nao encontrado' });\n\nconst job = ($('Dataflow: jobs ativos').first().json.jobs ?? []).find(j => j.name === $env.ANAC_DATAFLOW_JOB);\nchecks.push({ servico: 'dataflow_job', ok: job?.currentState === 'JOB_STATE_RUNNING', detalhe: job ? job.currentState : 'nenhum job ativo' });\n\nlet fluxos = [];\ntry {\n  fluxos = linhas($('BigQuery: frescor').first().json);\n  checks.push({ servico: 'bigquery', ok: true, detalhe: `${fluxos.length} fluxos lidos` });\n} catch (e) {\n  checks.push({ servico: 'bigquery', ok: false, detalhe: e.message });\n}\n// lote que precisou de retry nao e falha (o backoff resolveu), mas fica\n// registrado: e o primeiro sinal de API instavel\nconst dlq = fluxos.find(f => f.fluxo === 'voos_predicoes');\nif (dlq && Number(dlq.repeticoes_api) > 0) {\n  checks.push({ servico: 'api_repeticoes', ok: true, detalhe: `${dlq.repeticoes_api} lotes precisaram de retry nos ultimos 15 min` });\n}\n\nconst falhas = checks.filter(c => !c.ok);\nconst status = falhas.length ? 'falha' : 'ok';\nconst mensagem = falhas.length ? 'Alerta: ' + falhas.map(f => `${f.servico} (${f.detalhe})`).join('; ') : 'todos os servicos saudaveis';\nconst detalhe = { checks, fluxos };\nreturn [{ json: { status, mensagem, detalhe, body: registro('TF-02 · Monitoramento de saude', status, mensagem, detalhe) } }];\n"
+      },
+      "id": "afe44e96-8bf3-562a-86e1-2cd5673398c9",
+      "name": "Avaliar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "4ff1b4ad-c1f1-5350-a10e-840cacaf942c",
+      "name": "Registrar no log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst r = $('Avaliar').first().json;\n// erro aqui deixa a execucao vermelha no n8n e aciona o TF-00\nif (r.status !== 'ok') throw new Error(r.mensagem);\nreturn [{ json: r.detalhe }];\n"
+      },
+      "id": "3a266cdb-4ac5-55ea-a64c-c3177df49430",
+      "name": "Alertar se houver falha",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "A cada 15 minutos": {
+      "main": [
+        [
+          {
+            "node": "Token GCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar agora": {
+      "main": [
+        [
+          {
+            "node": "Token GCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token GCP": {
+      "main": [
+        [
+          {
+            "node": "Token da API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token da API": {
+      "main": [
+        [
+          {
+            "node": "Cloud Run: API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloud Run: API": {
+      "main": [
+        [
+          {
+            "node": "Vertex AI: endpoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vertex AI: endpoint": {
+      "main": [
+        [
+          {
+            "node": "Dataflow: jobs ativos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dataflow: jobs ativos": {
+      "main": [
+        [
+          {
+            "node": "Consulta de frescor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulta de frescor": {
+      "main": [
+        [
+          {
+            "node": "BigQuery: frescor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BigQuery: frescor": {
+      "main": [
+        [
+          {
+            "node": "Avaliar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avaliar": {
+      "main": [
+        [
+          {
+            "node": "Registrar no log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar no log": {
+      "main": [
+        [
+          {
+            "node": "Alertar se houver falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveManualExecutions": true,
+    "errorWorkflow": "AnacTf00Erros001"
+  },
+  "pinData": {},
+  "tags": []
+}

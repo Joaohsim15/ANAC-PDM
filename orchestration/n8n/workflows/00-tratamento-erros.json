@@ -1,0 +1,150 @@
+{
+  "id": "AnacTf00Erros001",
+  "name": "TF-00 · Tratamento de erros",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TF-00 · Tratamento de erros\nE o *error workflow* dos outros tres: qualquer falha nao tratada (no que esgotou as tentativas, pre-condicao recusada, verificacao com alerta) cai aqui e vira uma linha `status = erro` em `tb_anac_orquestracao_log`.\n\nE o canal de alerta do projeto: a consulta `sql/orquestracao/consultas_orquestracao.sql` lista os alertas do dia.",
+        "height": 240,
+        "width": 460,
+        "color": 7
+      },
+      "id": "4ea757d2-1a97-5a17-9db8-9dad5e08731e",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8e45a4ac-5785-5aec-931c-60178325759d",
+      "name": "Falha em outro workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata-Flavor",
+              "value": "Google"
+            }
+          ]
+        }
+      },
+      "id": "3e3cadde-1e06-51c4-8240-6d7c85cc5e5c",
+      "name": "Token GCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\n// INSERT no log de orquestracao (tb_anac_orquestracao_log)\nfunction registro(workflow, status, mensagem, detalhe) {\n  const ds = $env.ANAC_DATASET || 'tf_anac';\n  return bq(\n    `INSERT INTO \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_orquestracao_log\\`\n       (executado_em, workflow, execucao_id, status, mensagem, detalhe)\n     VALUES (CURRENT_TIMESTAMP(), @workflow, @execucao_id, @status, @mensagem, @detalhe)`,\n    { workflow, execucao_id: String($execution.id), status, mensagem, detalhe: JSON.stringify(detalhe) },\n  );\n}\n\nconst e = $('Falha em outro workflow').first().json;\nconst detalhe = {\n  workflow_id: e.workflow?.id,\n  execucao_com_erro: e.execution?.id,\n  url: e.execution?.url,\n  no: e.execution?.lastNodeExecuted,\n};\nconst mensagem = (e.execution?.error?.message ?? 'erro sem mensagem').slice(0, 1000);\nreturn [{ json: { body: registro(e.workflow?.name ?? 'desconhecido', 'erro', mensagem, detalhe) } }];\n"
+      },
+      "id": "f57dde4e-aa0b-54e6-ba89-61e102dd9979",
+      "name": "Montar registro do erro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "0f74a83e-0683-59e0-bd53-83dbe1cd54fe",
+      "name": "Gravar no log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Falha em outro workflow": {
+      "main": [
+        [
+          {
+            "node": "Token GCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token GCP": {
+      "main": [
+        [
+          {
+            "node": "Montar registro do erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar registro do erro": {
+      "main": [
+        [
+          {
+            "node": "Gravar no log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}

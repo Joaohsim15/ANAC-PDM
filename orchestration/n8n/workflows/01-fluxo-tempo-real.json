@@ -1,0 +1,487 @@
+{
+  "id": "AnacTf01Demo0001",
+  "name": "TF-01 · Fluxo em tempo real (dispara o simulador)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TF-01 · Fluxo em tempo real\nDispara o gerador de eventos e confere o resultado no BigQuery.\n\n1. **Pre-condicoes**: API no Cloud Run responde e o job do Dataflow esta `RUNNING`. Se nao, nada e disparado.\n2. **Dispara** o Cloud Run Job `anac-simulador-voos`, que publica voos programados em `anac-voos`.\n3. O Dataflow valida cada voo, chama a API em lote e grava em `tb_anac_stream_voos_predicoes`.\n4. **Confere** quantos voos desta execucao ja tem predicao e registra no log.\n\nParametros no no *Parametros da simulacao*.",
+        "height": 330,
+        "width": 620,
+        "color": 7
+      },
+      "id": "ec431e49-c8de-54ac-938a-fcc8d5840ce2",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e931971b-9d43-59c1-a5df-10cd9a000315",
+      "name": "Iniciar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// dia historico (periodo de avaliacao do modelo) que o simulador rele\nconst p = {\n  data_referencia: '2024-12-20',\n  hora_inicial: 17,\n  limite: 120,\n  por_segundo: 10,\n  run_id: `n8n-${$execution.id}-${DateTime.now().toFormat('yyyyMMddHHmmss')}`,\n};\nreturn [{ json: p }];\n"
+      },
+      "id": "7dab1d61-e0bb-528a-ac42-63b90f1da216",
+      "name": "Parametros da simulacao",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata-Flavor",
+              "value": "Google"
+            }
+          ]
+        }
+      },
+      "id": "a94b8e6d-5e31-57bb-ba55-0995dd45c955",
+      "name": "Token GCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience={{ $env.ANAC_API_URL }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata-Flavor",
+              "value": "Google"
+            }
+          ]
+        }
+      },
+      "id": "7403084a-7a80-57ff-aebb-5126f080f530",
+      "name": "Token da API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.ANAC_API_URL }}/health",
+        "options": {
+          "timeout": 20000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token da API').first().json.data }}"
+            }
+          ]
+        }
+      },
+      "id": "a190f5a9-f64b-5855-95ea-7c2236712d13",
+      "name": "API responde?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        60
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://dataflow.googleapis.com/v1b3/projects/{{ $env.ANAC_PROJECT_ID }}/locations/{{ $env.ANAC_REGION }}/jobs?filter=ACTIVE",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        }
+      },
+      "id": "1e8beed4-5083-5e89-9e32-fbe6be10fea4",
+      "name": "Jobs Dataflow ativos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        60
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// para antes de disparar: sem API ou sem Dataflow os eventos ficariam parados\nconst api = $('API responde?').first().json;\nconst jobs = $('Jobs Dataflow ativos').first().json.jobs ?? [];\nconst job = jobs.find(j => j.name === $env.ANAC_DATAFLOW_JOB);\nconst falhas = [];\nif (api.status !== 'ok') falhas.push(`API sem resposta: ${JSON.stringify(api).slice(0, 200)}`);\nif (!job) falhas.push(`job ${$env.ANAC_DATAFLOW_JOB} nao esta ativo`);\nelse if (job.currentState !== 'JOB_STATE_RUNNING') falhas.push(`job ${job.name} em ${job.currentState}`);\nif (falhas.length) throw new Error('Pre-condicoes nao atendidas: ' + falhas.join('; '));\nreturn [{ json: { ...$('Parametros da simulacao').first().json, dataflow_job_id: job.id } }];\n"
+      },
+      "id": "a43185d8-fe62-50d5-b12e-ed90a837dd4c",
+      "name": "Pre-condicoes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://run.googleapis.com/v2/projects/{{ $env.ANAC_PROJECT_ID }}/locations/{{ $env.ANAC_REGION }}/jobs/{{ $env.ANAC_SIMULADOR_JOB }}:run",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ overrides: { containerOverrides: [{ args: ['--project', $env.ANAC_PROJECT_ID, '--data-referencia', $json.data_referencia, '--hora-inicial', String($json.hora_inicial), '--limite', String($json.limite), '--por-segundo', String($json.por_segundo), '--run-id', $json.run_id] }] } }) }}"
+      },
+      "id": "3d5a0661-ed84-5a25-8eb9-4afa46a3cc9f",
+      "name": "Disparar simulador",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "amount": 75,
+        "unit": "seconds"
+      },
+      "id": "9212ff8b-c6bb-516c-9c4b-e95a48ffe90e",
+      "name": "Aguardar o pipeline",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\nconst p = $('Pre-condicoes').first().json;\nconst ds = $env.ANAC_DATASET || 'tf_anac';\nconst sql = `\nSELECT\n  COUNT(DISTINCT event_id)                                   AS voos_preditos,\n  ROUND(AVG(prob_atraso), 4)                                 AS prob_media,\n  COUNTIF(nivel_risco = 'alto')                              AS risco_alto,\n  ROUND(APPROX_QUANTILES(latencia_api_ms, 100)[OFFSET(95)])  AS latencia_api_p95_ms,\n  ROUND(AVG(TIMESTAMP_DIFF(ingest_ts, publish_ts, MILLISECOND)) / 1000, 2) AS lag_medio_s,\n  MAX(tentativas_api)                                        AS max_tentativas\nFROM \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_stream_voos_predicoes\\`\nWHERE DATE(event_ts) BETWEEN DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY) AND CURRENT_DATE()\n  AND simulation_run_id = @run_id`;\nreturn [{ json: { body: bq(sql, { run_id: p.run_id }) } }];\n"
+      },
+      "id": "a848abb6-b4f4-5f60-a910-0ecd5edceef1",
+      "name": "Consulta de conferencia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "d0191094-2475-5814-be4e-5cbb87c468d7",
+      "name": "Conferir no BigQuery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\n// linhas de uma resposta do jobs.query como objetos {coluna: valor}\nfunction linhas(resp) {\n  if (!resp.jobComplete) throw new Error('consulta ao BigQuery nao terminou no prazo');\n  const campos = (resp.schema?.fields ?? []).map(f => f.name);\n  return (resp.rows ?? []).map(r => Object.fromEntries(r.f.map((c, i) => [campos[i], c.v])));\n}\n\n// INSERT no log de orquestracao (tb_anac_orquestracao_log)\nfunction registro(workflow, status, mensagem, detalhe) {\n  const ds = $env.ANAC_DATASET || 'tf_anac';\n  return bq(\n    `INSERT INTO \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_orquestracao_log\\`\n       (executado_em, workflow, execucao_id, status, mensagem, detalhe)\n     VALUES (CURRENT_TIMESTAMP(), @workflow, @execucao_id, @status, @mensagem, @detalhe)`,\n    { workflow, execucao_id: String($execution.id), status, mensagem, detalhe: JSON.stringify(detalhe) },\n  );\n}\n\nconst p = $('Pre-condicoes').first().json;\nconst [r] = linhas($('Conferir no BigQuery').first().json);\nconst preditos = Number(r?.voos_preditos ?? 0);\nconst resumo = { ...p, ...r };\n// o simulador publica ate `limite` voos; zero predicoes significa fluxo parado\nconst status = preditos > 0 ? 'ok' : 'falha';\nconst mensagem = `${preditos} voos com predicao (run_id ${p.run_id})`;\nreturn [{ json: { resumo, status, mensagem, body: registro('TF-01 · Fluxo em tempo real', status, mensagem, resumo) } }];\n"
+      },
+      "id": "b0d86549-432c-57a7-a096-5b02ff4b1bf5",
+      "name": "Resumo da execucao",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "6b0f1dbb-0cf7-5342-9647-75ae6a0f3b1f",
+      "name": "Registrar no log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst r = $('Resumo da execucao').first().json;\nif (r.status !== 'ok') throw new Error(r.mensagem);\nreturn [{ json: r.resumo }];\n"
+      },
+      "id": "eacfdc71-7f95-5f96-b762-dd3402188955",
+      "name": "Falhar se nada chegou",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        60
+      ]
+    }
+  ],
+  "connections": {
+    "Iniciar": {
+      "main": [
+        [
+          {
+            "node": "Parametros da simulacao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parametros da simulacao": {
+      "main": [
+        [
+          {
+            "node": "Token GCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token GCP": {
+      "main": [
+        [
+          {
+            "node": "Token da API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token da API": {
+      "main": [
+        [
+          {
+            "node": "API responde?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API responde?": {
+      "main": [
+        [
+          {
+            "node": "Jobs Dataflow ativos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs Dataflow ativos": {
+      "main": [
+        [
+          {
+            "node": "Pre-condicoes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-condicoes": {
+      "main": [
+        [
+          {
+            "node": "Disparar simulador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar simulador": {
+      "main": [
+        [
+          {
+            "node": "Aguardar o pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar o pipeline": {
+      "main": [
+        [
+          {
+            "node": "Consulta de conferencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulta de conferencia": {
+      "main": [
+        [
+          {
+            "node": "Conferir no BigQuery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir no BigQuery": {
+      "main": [
+        [
+          {
+            "node": "Resumo da execucao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumo da execucao": {
+      "main": [
+        [
+          {
+            "node": "Registrar no log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar no log": {
+      "main": [
+        [
+          {
+            "node": "Falhar se nada chegou",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveManualExecutions": true,
+    "errorWorkflow": "AnacTf00Erros001"
+  },
+  "pinData": {},
+  "tags": []
+}

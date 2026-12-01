@@ -1,0 +1,17 @@
+# Build com Kaniko, usado pelo n8n_deploy.sh. O daemon Docker do builder
+# gcr.io/cloud-builders/docker recusa as camadas da imagem oficial do n8n
+# ("archive/tar: invalid tar header"); o Kaniko le e publica a imagem sem daemon.
+steps:
+  - name: gcr.io/kaniko-project/executor:v1.23.2
+    args:
+      - --dockerfile=${_DOCKERFILE}
+      - --context=dir:///workspace
+      - --destination=${_IMAGE}
+      - --build-arg=N8N_VERSION=${_N8N_VERSION}
+      - --snapshot-mode=redo
+substitutions:
+  _IMAGE: ""
+  _DOCKERFILE: ""
+  _N8N_VERSION: ""
+options:
+  logging: CLOUD_LOGGING_ONLY
