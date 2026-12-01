@@ -1,15 +1,19 @@
-"""Transformacoes puras do pipeline: parse e validacao de um evento de METAR.
+"""Transformacoes puras do pipeline: parse e validacao dos eventos.
 
 Ficam separadas do pipeline para serem testadas sem Beam e sem GCP. A regra de
-validacao vem de schemas/features.json, a mesma fonte da API: o evento leva as
-features de clima do contrato (as nullable, clima_*) mais os metadados da
-observacao em METAR_EVENT_FIELDS. Quem publica e
-streaming/producer/simulator_metar.py.
+validacao vem de schemas/features.json, a mesma fonte da API. Dois tipos de
+evento:
+
+- METAR (streaming/producer/simulator_metar.py): as features de clima do
+  contrato (as nullable, clima_*) mais os metadados em METAR_EVENT_FIELDS;
+- voo programado (streaming/producer/simulator_voos.py): as 19 features do
+  contrato mais as chaves do voo em VOO_EVENT_FIELDS. E o evento que o
+  pipeline envia a API de predicao.
 """
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 # chaves e metadados do evento de METAR que nao sao features do contrato. As
@@ -23,6 +27,21 @@ METAR_EVENT_FIELDS = {
     "simulation_run_id": "STRING",
 }
 METAR_REQUIRED_EVENT_FIELDS = ("event_id", "event_ts", "sg_icao")
+
+# chaves do voo programado que nao sao features. As *_original guardam o voo
+# como esta na Gold (antes de o simulador deslocar a data para hoje) e sao a
+# chave para reconciliar a predicao com o atraso real
+# (sql/gold/create_procedure_reprocessar_predicoes.sql)
+VOO_EVENT_FIELDS = {
+    "event_id": "STRING",
+    "event_ts": "TIMESTAMP",
+    "nr_voo": "STRING",
+    "dt_partida_prevista": "DATETIME",
+    "dt_referencia_original": "DATE",
+    "dt_partida_prevista_original": "DATETIME",
+    "simulation_run_id": "STRING",
+}
+VOO_REQUIRED_EVENT_FIELDS = ("event_id", "event_ts", "nr_voo", "dt_partida_prevista")
 
 
 def metar_feature_names(contract: dict[str, Any]) -> set[str]:
@@ -84,6 +103,17 @@ def _parse_timestamp(name: str, value: Any) -> str:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc).isoformat()
+
+
+def _parse_date(name: str, value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InvalidEvent(f"{name} deve ser DATE ISO 8601")
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError as exc:
+        raise InvalidEvent(f"{name}={value!r} nao e DATE ISO 8601") from exc
 
 
 def _parse_datetime(name: str, value: Any) -> str | None:
@@ -152,6 +182,8 @@ def parse_event(
             continue
         if bq_type == "DATETIME":
             row[name] = _parse_datetime(name, data.get(name))
+        elif bq_type == "DATE":
+            row[name] = _parse_date(name, data.get(name))
         else:
             row[name] = data.get(name)
     row["publish_ts"] = publish_ts.astimezone(timezone.utc).isoformat() if publish_ts else None
@@ -159,11 +191,36 @@ def parse_event(
     return row
 
 
-def dead_letter_record(payload: bytes, error: str, now: datetime | None = None) -> bytes:
-    """Mensagem para o dead-letter topic: o payload original mais o motivo."""
+def parse_voo_event(
+    payload: bytes,
+    contract: dict[str, Any],
+    publish_ts: datetime | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Valida um evento de voo programado: as 19 features e as chaves do voo."""
+    return parse_event(
+        payload,
+        contract,
+        publish_ts=publish_ts,
+        now=now,
+        event_fields=VOO_EVENT_FIELDS,
+        required_event_fields=VOO_REQUIRED_EVENT_FIELDS,
+        feature_names={spec["name"] for spec in contract["features"]},
+    )
+
+
+def dead_letter_record(
+    payload: bytes, error: str, now: datetime | None = None, etapa: str = "validacao"
+) -> bytes:
+    """Mensagem para o dead-letter topic: o payload original, o motivo e a etapa.
+
+    etapa = "validacao" (evento fora do contrato) ou "inferencia" (a API nao
+    respondeu depois de todas as tentativas).
+    """
     return json.dumps(
         {
             "error": error,
+            "etapa": etapa,
             "failed_at": (now or datetime.now(timezone.utc)).isoformat(),
             "payload": payload.decode("utf-8", errors="replace"),
         },
