@@ -1,6 +1,6 @@
 [project]
 name = "anac-api"
-version = "2.0.0"
+version = "3.0.0"
 description = "API de predicao de atraso de partida servida no Cloud Run"
 requires-python = ">=3.12"
 dependencies = [
