@@ -5,7 +5,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## TF-01 · Fluxo em tempo real\nDispara o gerador de eventos e confere o resultado no BigQuery.\n\n1. **Pre-condicoes**: API no Cloud Run responde e o job do Dataflow esta `RUNNING`. Se nao, nada e disparado.\n2. **Dispara** o Cloud Run Job `anac-simulador-voos`, que publica voos programados em `anac-voos`.\n3. O Dataflow valida cada voo, chama a API em lote e grava em `tb_anac_stream_voos_predicoes`.\n4. **Confere** quantos voos desta execucao ja tem predicao e registra no log.\n\nParametros no no *Parametros da simulacao*.",
+        "content": "## TF-01 · Fluxo em tempo real\nDispara o gerador de eventos e confere o resultado no BigQuery.\n\n1. **Pre-condicoes**: API no Cloud Run responde e o job do Dataflow esta `RUNNING`. Se nao, nada e disparado.\n2. **Dispara** o Cloud Run Job `anac-simulador-voos`, que publica voos programados em `anac-voos`.\n3. O Dataflow valida cada voo, chama a API em lote e grava em `tb_anac_stream_voos_predicoes`.\n4. **Confere** a cada 15 s ate todos os voos desta execucao terem predicao e registra no log.\n\nParametros no no *Parametros da simulacao*.",
         "height": 330,
         "width": 620,
         "color": 7
@@ -215,7 +215,7 @@
     },
     {
       "parameters": {
-        "amount": 75,
+        "amount": 45,
         "unit": "seconds"
       },
       "id": "9212ff8b-c6bb-516c-9c4b-e95a48ffe90e",
@@ -274,14 +274,74 @@
     },
     {
       "parameters": {
-        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\n// linhas de uma resposta do jobs.query como objetos {coluna: valor}\nfunction linhas(resp) {\n  if (!resp.jobComplete) throw new Error('consulta ao BigQuery nao terminou no prazo');\n  const campos = (resp.schema?.fields ?? []).map(f => f.name);\n  return (resp.rows ?? []).map(r => Object.fromEntries(r.f.map((c, i) => [campos[i], c.v])));\n}\n\n// INSERT no log de orquestracao (tb_anac_orquestracao_log)\nfunction registro(workflow, status, mensagem, detalhe) {\n  const ds = $env.ANAC_DATASET || 'tf_anac';\n  return bq(\n    `INSERT INTO \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_orquestracao_log\\`\n       (executado_em, workflow, execucao_id, status, mensagem, detalhe)\n     VALUES (CURRENT_TIMESTAMP(), @workflow, @execucao_id, @status, @mensagem, @detalhe)`,\n    { workflow, execucao_id: String($execution.id), status, mensagem, detalhe: JSON.stringify(detalhe) },\n  );\n}\n\nconst p = $('Pre-condicoes').first().json;\nconst [r] = linhas($('Conferir no BigQuery').first().json);\nconst preditos = Number(r?.voos_preditos ?? 0);\nconst resumo = { ...p, ...r };\n// o simulador publica ate `limite` voos; zero predicoes significa fluxo parado\nconst status = preditos > 0 ? 'ok' : 'falha';\nconst mensagem = `${preditos} voos com predicao (run_id ${p.run_id})`;\nreturn [{ json: { resumo, status, mensagem, body: registro('TF-01 · Fluxo em tempo real', status, mensagem, resumo) } }];\n"
+        "jsCode": "\n// linhas de uma resposta do jobs.query como objetos {coluna: valor}\nfunction linhas(resp) {\n  if (!resp.jobComplete) throw new Error('consulta ao BigQuery nao terminou no prazo');\n  const campos = (resp.schema?.fields ?? []).map(f => f.name);\n  return (resp.rows ?? []).map(r => Object.fromEntries(r.f.map((c, i) => [campos[i], c.v])));\n}\n\n// o job do simulador leva ~40 s para subir; em vez de uma espera fixa longa,\n// confere a cada 15 s ate todos os voos terem predicao (no maximo 6 voltas)\nconst p = $('Pre-condicoes').first().json;\nconst [r] = linhas($input.first().json);\nconst preditos = Number(r?.voos_preditos ?? 0);\nconst volta = $runIndex + 1;\nreturn [{ json: { r: r ?? {}, preditos, volta, pronto: preditos >= p.limite || volta >= 6 } }];\n"
+      },
+      "id": "819d0703-8249-5f19-ab82-82fd32fadb8c",
+      "name": "Contar chegadas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "90a17dc4-7edf-5b11-aa09-1589a9efeb98",
+              "leftValue": "={{ $json.pronto }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8388bbc4-9aeb-5ea7-bf0e-cf1c9f4a58e7",
+      "name": "Todos chegaram?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "id": "48967035-1fe7-505c-9019-099905138ec1",
+      "name": "Aguardar mais 15 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\n// INSERT no log de orquestracao (tb_anac_orquestracao_log)\nfunction registro(workflow, status, mensagem, detalhe) {\n  const ds = $env.ANAC_DATASET || 'tf_anac';\n  return bq(\n    `INSERT INTO \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_orquestracao_log\\`\n       (executado_em, workflow, execucao_id, status, mensagem, detalhe)\n     VALUES (CURRENT_TIMESTAMP(), @workflow, @execucao_id, @status, @mensagem, @detalhe)`,\n    { workflow, execucao_id: String($execution.id), status, mensagem, detalhe: JSON.stringify(detalhe) },\n  );\n}\n\nconst p = $('Pre-condicoes').first().json;\nconst c = $input.first().json;\nconst preditos = c.preditos;\nconst resumo = { ...p, ...c.r, conferencias: c.volta };\n// o simulador publica ate `limite` voos; zero predicoes significa fluxo parado\nconst status = preditos > 0 ? 'ok' : 'falha';\nconst mensagem = `${preditos} de ${p.limite} voos com predicao (run_id ${p.run_id})`;\nreturn [{ json: { resumo, status, mensagem, body: registro('TF-01 · Fluxo em tempo real', status, mensagem, resumo) } }];\n"
       },
       "id": "b0d86549-432c-57a7-a096-5b02ff4b1bf5",
       "name": "Resumo da execucao",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2420,
+        2860,
         60
       ]
     },
@@ -310,7 +370,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
+        3080,
         60
       ],
       "retryOnFail": true,
@@ -326,7 +386,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2860,
+        3300,
         60
       ]
     }
@@ -446,7 +506,47 @@
       "main": [
         [
           {
+            "node": "Contar chegadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contar chegadas": {
+      "main": [
+        [
+          {
+            "node": "Todos chegaram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Todos chegaram?": {
+      "main": [
+        [
+          {
             "node": "Resumo da execucao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aguardar mais 15 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar mais 15 s": {
+      "main": [
+        [
+          {
+            "node": "Consulta de conferencia",
             "type": "main",
             "index": 0
           }
