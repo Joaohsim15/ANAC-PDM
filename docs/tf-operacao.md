@@ -100,44 +100,117 @@ Regras:
   apresentação o n8n escala a zero, e o TF-02 e o TF-03 não rodam sozinhos (é
   o esperado).
 - Ao fim de cada sessão: Vertex sem modelo implantado, Dataflow sem job
-  `Running`, n8n e API em `min-instances=0`.
+  `Running`, n8n e API em `min-instances=0` (o n8n também com
+  `--cpu-throttling`) e Cloud SQL parado. Confira com o bloco do §4.4.
+- n8n com `min-instances=0` mas CPU sempre alocada é cobrado como se estivesse
+  ligado: qualquer aba aberta da UI acorda a instância, e o TF-02 passa a gravar
+  alertas a cada 15 min. Para desligar, use os comandos do §4.4, não um ajuste
+  só de `min-instances`.
+- Com o token do `gcloud` vencido, os scripts de ligar e desligar podem sair sem
+  mensagem nenhuma, porque as funções auxiliares descartam o erro do `gcloud`.
+  Antes de cada bloco, rode a checagem de autenticação do §4. Depois de
+  desligar, rode a conferência.
 
 ---
 
-## 4. Roteiro da demonstração (≈ 6 min dos 10)
+## 4. Roteiro da demonstração (≈ 5 min dos 10)
 
-**Na véspera, à noite:**
+Divisão do tempo: cerca de 4 min de slides (arquitetura, caminho do evento,
+orquestração) e 5 min de demo, com 1 min de folga. Ensaie com cronômetro. Se a
+fala passar de 9 min no ensaio, corte o passo 6 da demo.
 
-```bash
-./scripts/t2/vertex_deploy.sh        # 15 a 35 min
-./scripts/tf/n8n_sql.sh ligar        # se estiver parado
-```
-
-**No dia, até 30 min antes:**
+Antes de cada bloco de comandos, confira a autenticação (token vencido faz os
+scripts saírem sem mensagem):
 
 ```bash
-./scripts/t2/api_deploy.sh --demo    # API sem cold start
-./scripts/tf/n8n_deploy.sh --demo    # n8n sempre ligado: agendamentos rodam
-./scripts/tf/dataflow_start.sh       # ~4 min até o worker processar
+gcloud auth print-access-token >/dev/null && gcloud auth application-default print-access-token >/dev/null && echo AUTH_OK
+# se falhar: gcloud auth login --update-adc
 ```
 
-Depois, rode o TF-01 uma vez (aquece o pipeline) e o TF-02 (tem de dar tudo
-verde).
+### 4.1 Véspera (D-1)
 
-**Ao vivo:**
+| # | Comando ou ação | Confere |
+| --- | --- | --- |
+| V1 | `git switch main && git pull && git status --short` | árvore limpa, no commit que vai para a entrega |
+| V2 | checagem de autenticação acima | `AUTH_OK` |
+| V3 | `./scripts/t2/vertex_deploy.sh` (15 a 35 min; siga com os passos abaixo enquanto isso) | termina com `pronto. VERTEX_ENDPOINT_ID=...` |
+| V4 | `./scripts/tf/n8n_sql.sh ligar` | `gcloud sql instances describe anac-n8n-pg --format="value(settings.activationPolicy,state)"` mostra `ALWAYS RUNNABLE` |
+| V5 | `./scripts/tf/n8n_deploy.sh --demo` (rebuild com o commit da entrega; cerca de 6 min) | imagem com a tag do commit atual; UI abre em 2 a 3 min |
+| V6 | login na UI do n8n **com a conta de quem apresenta** | 4 workflows; TF-00, TF-02 e TF-03 publicados |
+| V7 | `./scripts/t2/predict.sh` e `./scripts/t2/predict.sh --invalido` | ≈ 0,6136 com HTTP 200; HTTP 422 |
+| V8 | `./scripts/tf/dataflow_start.sh; echo exit=$?` | `exit=0`; job `anac-stream` em *Running* após ~4 min |
+| V9 | `./scripts/t2/simulate_metar.sh --limite 20` e, 1 min depois, `sql/streaming/monitor_stream_metar.sql` | o ramo de METAR do `anac-stream` grava (`observacoes_15min` > 0) |
+| V10 | **ensaio completo cronometrado** da §4.3, de preferência gravado | TF-02 verde; TF-01 com `120 de 120`; inválido no dead-letter; TF-03 ok |
+| V11 | salvar no console do BigQuery as consultas da §4.3, já com o id do projeto (comando abaixo) | as consultas rodam sem editar |
+| V12 | `./scripts/tf/dataflow_drain.sh` e limpar o dead-letter de inspeção (comando abaixo) | `gcloud dataflow jobs list --region us-central1 --status=active` vazio após ~2 min |
+| V13 | `gcloud run services update anac-n8n --region us-central1 --min-instances 0 --cpu-throttling` (sem rebuild) e fechar as abas da UI | o Vertex e o Cloud SQL ficam ligados até o dia |
 
-| # | Onde | Ação | O que mostrar |
-| --- | --- | --- | --- |
-| 1 | n8n | abrir a lista de workflows | os 4 workflows; TF-02 e TF-03 publicados com agendamento |
-| 2 | n8n → TF-02 | *Execute workflow* | as quatro checagens verdes: API, Vertex, Dataflow, BigQuery |
-| 3 | n8n → TF-01 | *Execute workflow* | pré-condições → disparo do simulador → espera |
-| 4 | Dataflow → `anac-stream` | durante a espera | etapa `ChamarApiPredicao`; métricas `voos_preditos` e `api_tamanho_lote` |
-| 5 | n8n → TF-01 | fim da execução | nó *Resumo*: voos preditos, latência p95, lag |
-| 6 | BigQuery | `sql/streaming/monitor_stream_voos.sql` | voos com `prob_atraso` e `nivel_risco`; os de maior risco com trovoada |
-| 7 | Pub/Sub → `anac-voos` → Mensagens | publicar o evento inválido abaixo | — |
-| 8 | Pub/Sub → `anac-voos-dlq-inspecao` → Pull | — | a mensagem recusada, com `etapa` e `error` |
-| 9 | n8n → TF-03 | *Execute workflow* | MERGE na Gold; acurácia em produção contra o atraso real |
-| 10 | BigQuery | `sql/orquestracao/consultas_orquestracao.sql` | o log de todas as execuções |
+Consultas para salvar no console (os arquivos usam `${PROJECT_ID}`, que só o
+`scripts/run_sql.sh` substitui; colados crus no console, eles falham):
+
+```bash
+for f in sql/streaming/monitor_stream_voos.sql sql/orquestracao/consultas_orquestracao.sql; do
+  PROJECT_ID=$(grep ^PROJECT_ID .env | cut -d= -f2) envsubst '${PROJECT_ID}' < "$f"
+done
+```
+
+Limpar o dead-letter de inspeção, para que a demo só mostre a mensagem do dia:
+
+```bash
+gcloud pubsub subscriptions seek anac-voos-dlq-inspecao --time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+```
+
+### 4.2 No dia, antes da aula (T = início da apresentação)
+
+As imagens **não** são reconstruídas no dia. `api_deploy.sh --demo` faz um
+build novo, e a imagem da API instala dependências sem versão fixa: o que
+subiria seria o PyPI daquele dia, e não a revisão ensaiada. Para escalar a
+revisão que já está no ar, use `gcloud run services update`.
+
+| Quando | Comando ou ação | Confere |
+| --- | --- | --- |
+| T-90 | checagem de autenticação | `AUTH_OK` |
+| T-85 | `gcloud ai endpoints list --region us-central1 --format="value(displayName,deployedModels[].id)"` | o endpoint lista um id de modelo |
+| T-80 | `./scripts/t2/predict.sh` | ≈ 0,6136, HTTP 200 |
+| T-78 | `./scripts/tf/dataflow_start.sh; echo exit=$?` (antes do n8n: um TF-02 agendado com o job ainda subindo grava alerta no log) | `exit=0`; job em *Running* após ~4 min |
+| T-72 | `gcloud run services update anac-api --region us-central1 --min-instances 1` | sem build; revisão nova com a mesma imagem |
+| T-72 | `gcloud run services update anac-n8n --region us-central1 --min-instances 1 --no-cpu-throttling` (com o job já em *Running*) | o n8n leva de 1,5 a 3 min para subir |
+| T-60 | login no n8n; abrir as abas da §4.3 | todas as abas carregadas e logadas |
+| T-55 | TF-02 → *Execute workflow* | as quatro checagens verdes |
+| T-50 | TF-01 → *Execute workflow* (aquece o pipeline) | `120 de 120 voos com predicao` |
+| T-45 | limpar o dead-letter de inspeção (comando da §4.1) | a assinatura fica vazia |
+
+Abas abertas antes de entrar na sala, nesta ordem:
+
+1. n8n, lista de workflows.
+2. Dataflow, job `anac-stream`, aba do grafo.
+3. Pub/Sub, tópico `anac-voos`, *Mensagens* → *Publicar mensagem*, com o JSON do
+   inválido já colado.
+4. Pub/Sub, assinatura `anac-voos-dlq-inspecao`, *Mensagens*.
+5. BigQuery, com as consultas salvas.
+6. Terminal no repositório, com o Plano B digitado e não executado.
+
+### 4.3 Ao vivo (≈ 5 min)
+
+| # | Tempo | Onde | Ação | O que mostrar e dizer |
+| --- | --- | --- | --- | --- |
+| 1 | 0:00 | n8n | abrir o TF-02 e clicar em *Execute workflow* | 4 workflows versionados no Git; TF-02 confere API, Vertex, Dataflow e BigQuery: tudo verde |
+| 2 | 0:40 | n8n | abrir o TF-01 e clicar em *Execute workflow* | pré-condições → disparo do simulador (Cloud Run Job) → espera |
+| 3 | 0:50 | Dataflow | durante a espera do TF-01 | etapa `ChamarApiPredicao`, métricas `voos_preditos` e `api_tamanho_lote`: um POST por lote de até 50 voos, com retry |
+| 4 | 1:30 | Pub/Sub | ainda durante a espera, publicar o evento inválido | campo pós-partida: o pipeline recusa |
+| 5 | 2:00 | n8n | fim do TF-01, nó *Resumo da execucao* | `120 de 120`, latência p95 da API (~200 ms), publicação até predição p95 (~3 s) |
+| 6 | 2:30 | BigQuery | consulta 2 do `monitor_stream_voos.sql` | voo enriquecido: features + `prob_atraso` + `nivel_risco` + latência |
+| 7 | 3:10 | Pub/Sub | `anac-voos-dlq-inspecao` → *Pull* | a mensagem recusada, com `etapa = validacao` e o motivo |
+| 8 | 3:40 | n8n | TF-03 → *Execute workflow* | `MERGE` na Gold: cada predição conferida com o atraso real, sem duplicar ao rodar de novo |
+| 9 | 4:20 | BigQuery | consulta 3 do `consultas_orquestracao.sql` | o log das execuções desta sessão: a orquestração deixa rastro consultável |
+
+Sobre o número do TF-03: o dia simulado (20/12/2024, a partir das 17 h) tem
+cerca de 54% de voos atrasados. Com limiar de 0,5, a acurácia fica igual a essa
+taxa, porque o modelo usa pesos de classe, que empurram as probabilidades para
+cima. Mostre o TF-03 como prova de que cada predição foi conferida com o
+resultado real (100% reconciliado). A qualidade do modelo é a AUC da avaliação
+offline (0,654 nos últimos 60 dias). Não venda a acurácia com limiar de 0,5
+como resultado.
 
 Evento inválido (campo pós-partida, vai para o dead-letter):
 
@@ -145,19 +218,40 @@ Evento inválido (campo pós-partida, vai para o dead-letter):
 {"event_id":"demo-invalido","event_ts":"2026-12-04T13:00:00Z","nr_voo":"1234","dt_partida_prevista":"2026-12-04T18:00:00","sg_empresa_icao":"GLO","ds_situacao_partida":"Atraso 30-60"}
 ```
 
-**Plano B**, se o n8n não responder: `./scripts/tf/simulate_voos.sh --limite 100`
-dispara o mesmo job do terminal, e o resto da demo (BigQuery, Dataflow,
-dead-letter) não depende do n8n.
+**Plano B**, se o n8n não responder: no terminal,
+`./scripts/tf/simulate_voos.sh --limite 120 --hora-inicial 17` dispara o mesmo
+job com os mesmos parâmetros do TF-01. O resto da demo (Dataflow, BigQuery,
+dead-letter) não depende do n8n. Mostre os workflows pelo JSON em
+`orchestration/n8n/workflows/`.
 
-**Depois da apresentação, no mesmo dia:**
+**Plano C**, se o Dataflow ou o Vertex falharem ao vivo: mostre a execução do
+TF-01 do aquecimento (T-50) no histórico do n8n e as linhas dela no BigQuery
+(consulta 2 do monitor com `INTERVAL 15 MINUTE` trocado por `INTERVAL 2 HOUR`;
+deixe essa variante salva também). Não tente religar nada durante a
+apresentação.
+
+### 4.4 Depois da apresentação, no mesmo dia
 
 ```bash
 ./scripts/tf/dataflow_drain.sh
 ./scripts/t2/vertex_undeploy.sh
-./scripts/t2/api_deploy.sh
-./scripts/tf/n8n_deploy.sh
+gcloud run services update anac-api --region us-central1 --min-instances 0
+gcloud run services update anac-n8n --region us-central1 --min-instances 0 --cpu-throttling
 ./scripts/tf/n8n_sql.sh parar
 ```
+
+Conferência (tudo tem de vir desligado):
+
+```bash
+gcloud run services list --region us-central1 \
+  --format="table(metadata.name,spec.template.metadata.annotations.'autoscaling.knative.dev/minScale':label=MIN,spec.template.metadata.annotations.'run.googleapis.com/cpu-throttling':label=CPU_THROTTLING)"
+gcloud ai endpoints list --region us-central1 --format="table(displayName,deployedModels[].id:label=MODELOS)"
+gcloud dataflow jobs list --region us-central1 --status=active
+gcloud sql instances describe anac-n8n-pg --format="value(settings.activationPolicy,state)"
+```
+
+Esperado: `MIN` vazio nos dois serviços, `CPU_THROTTLING` igual a `true` no
+n8n, coluna `MODELOS` vazia, nenhum job ativo e `NEVER STOPPED`.
 
 ---
 
