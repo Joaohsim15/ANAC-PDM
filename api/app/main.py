@@ -1,7 +1,10 @@
 """API de predicao de atraso de partida (Cloud Run).
 
-GET  /health  -> disponibilidade, sem chamar o Vertex
-POST /predict -> probabilidade de atraso (> 15 min) para um voo
+GET  /health       -> disponibilidade, sem chamar o Vertex
+POST /predict      -> probabilidade de atraso (> 15 min) para um voo
+POST /predict/lote -> idem para ate MAX_LOTE voos numa unica chamada ao Vertex;
+                      e a rota usada pelo Dataflow, que agrupa os eventos do
+                      fluxo antes de chamar a API
 POST /explain -> idem, mais a contribuicao de cada feature para ESSA previsao
                  (ML.EXPLAIN_PREDICT, via BigQuery — mais lento, endpoint
                  separado do caminho critico medido em /predict)
@@ -16,7 +19,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated
 
 from fastapi import BackgroundTasks, Body, FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from .contract import CONTRACT, FlightFeatures
 from .explainer import BigQueryExplainer, ExplainError, Explainer
@@ -64,6 +67,34 @@ class PredictionResponse(BaseModel):
     contrato_versao: int
     latencia_ms: float
     predito_em: datetime
+
+
+# limite de voos por chamada ao /predict/lote: o Dataflow agrupa no maximo isso
+# (streaming/dataflow/pipeline/inference.py), e um lote maior que isso indica
+# chamador fora do combinado, nao carga legitima
+MAX_LOTE = 100
+
+
+class PredicaoLote(BaseModel):
+    prob_atraso: float = Field(..., ge=0.0, le=1.0)
+    nivel_risco: str = Field(..., description="alto (>= 0,60), medio (>= 0,50) ou baixo")
+
+
+class LoteResponse(BaseModel):
+    predicoes: list[PredicaoLote] = Field(..., description="Uma predicao por voo, na mesma ordem do pedido")
+    modelo: str
+    contrato_versao: int
+    latencia_ms: float
+    predito_em: datetime
+
+
+def nivel_risco(prob: float) -> str:
+    """Faixas de risco da demo do T1 (sql/ml/ml_predict_demo.sql)."""
+    if prob >= 0.60:
+        return "alto"
+    if prob >= 0.50:
+        return "medio"
+    return "baixo"
 
 
 class Atribuicao(BaseModel):
@@ -142,7 +173,7 @@ def create_app(
 
     app = FastAPI(
         title="ANAC-PDM — predicao de atraso de partida",
-        version="2.0.0",
+        version="3.0.0",
         lifespan=lifespan,
     )
 
@@ -183,6 +214,38 @@ def create_app(
         )
         return PredictionResponse(
             prob_atraso=round(prob, 6),
+            modelo=model.model_name,
+            contrato_versao=CONTRACT["version"],
+            latencia_ms=round(elapsed_ms, 1),
+            predito_em=datetime.now(timezone.utc),
+        )
+
+    # o modelo do lote e montado a partir do contrato, como o FlightFeatures
+    LoteRequest = create_model(
+        "LoteRequest",
+        __config__=ConfigDict(extra="forbid"),
+        voos=(list[FlightFeatures], Field(..., min_length=1, max_length=MAX_LOTE)),  # type: ignore[valid-type]
+    )
+
+    @app.post("/predict/lote", response_model=LoteResponse)
+    def predict_lote(lote: LoteRequest, request: Request) -> LoteResponse:  # type: ignore[valid-type]
+        """Varios voos numa so chamada ao endpoint do Vertex.
+
+        Nao grava em tb_anac_predicoes_log: quem chama em lote e o Dataflow, que
+        ja persiste cada predicao junto do evento (tb_anac_stream_voos_predicoes).
+        Gravar aqui tambem duplicaria o dado.
+        """
+        model: Predictor = request.app.state.predictor
+        started = time.perf_counter()
+        try:
+            probs = model.predict_proba([voo.model_dump() for voo in lote.voos])
+        except PredictionError as exc:
+            logger.error("predicao em lote falhou: %s", exc)
+            raise HTTPException(status_code=502, detail="falha ao obter a predicao do modelo") from exc
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        logger.info("predict_lote n=%d latencia_ms=%.1f", len(probs), elapsed_ms)
+        return LoteResponse(
+            predicoes=[PredicaoLote(prob_atraso=round(p, 6), nivel_risco=nivel_risco(p)) for p in probs],
             modelo=model.model_name,
             contrato_versao=CONTRACT["version"],
             latencia_ms=round(elapsed_ms, 1),

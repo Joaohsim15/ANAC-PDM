@@ -1,0 +1,317 @@
+{
+  "id": "AnacTf03Batch001",
+  "name": "TF-03 · Reprocessamento batch",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TF-03 · Reprocessamento batch\nTodo dia as 03:00 (e sob demanda) integra o streaming as camadas analiticas:\n\n1. `CALL sp_anac_reprocessar_predicoes(7)`: deduplica as predicoes dos ultimos 7 dias, junta o atraso real da Gold e faz `MERGE` em `tb_anac_gold_predicoes_voos`;\n2. le `vw_anac_gold_desempenho_streaming` (acuracia e calibracao em producao);\n3. registra o resultado no log.\n\nO reprocessamento e idempotente: rodar duas vezes nao duplica nada.",
+        "height": 320,
+        "width": 600,
+        "color": 7
+      },
+      "id": "0c0f0a17-76c1-526f-a668-5d3ab5764259",
+      "name": "Sobre",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "id": "6e03427b-5883-51c6-b53a-accaae21b0f1",
+      "name": "Todo dia 03:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b8f76e2b-19ac-575d-acd3-d3ca2644ba61",
+      "name": "Reprocessar agora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+        "options": {
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Metadata-Flavor",
+              "value": "Google"
+            }
+          ]
+        }
+      },
+      "id": "54c1be4d-859a-5062-ac20-53978d89657c",
+      "name": "Token GCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\nconst ds = $env.ANAC_DATASET || 'tf_anac';\nreturn [{ json: { body: bq(`CALL \\`${$env.ANAC_PROJECT_ID}.${ds}.sp_anac_reprocessar_predicoes\\`(@dias)`, { dias: 7 }) } }];\n"
+      },
+      "id": "11647f71-38eb-51de-ba92-7220f22f10d9",
+      "name": "Chamada da procedure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "71dbdf9a-2af5-5da2-b7f4-b08c91489872",
+      "name": "MERGE na Gold",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\nconst ds = $env.ANAC_DATASET || 'tf_anac';\nconst sql = `\nSELECT voos, voos_reconciliados, taxa_real_atraso, prob_media, acuracia_limiar_50, brier, latencia_api_p95_ms\nFROM \\`${$env.ANAC_PROJECT_ID}.${ds}.vw_anac_gold_desempenho_streaming\\``;\nreturn [{ json: { body: bq(sql) } }];\n"
+      },
+      "id": "1be3620a-a593-517d-8469-96e46cb2568a",
+      "name": "Consulta de desempenho",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "5d06559d-d990-50ef-af2c-803732a149f0",
+      "name": "Desempenho em producao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// corpo do BigQuery jobs.query com parametros nomeados (STRING/INT64)\nfunction bq(sql, params = {}) {\n  return {\n    query: sql,\n    useLegacySql: false,\n    location: 'US',\n    timeoutMs: 60000,\n    parameterMode: 'NAMED',\n    queryParameters: Object.entries(params).map(([name, v]) => ({\n      name,\n      parameterType: { type: Number.isInteger(v) ? 'INT64' : 'STRING' },\n      parameterValue: { value: String(v) },\n    })),\n  };\n}\n\n// linhas de uma resposta do jobs.query como objetos {coluna: valor}\nfunction linhas(resp) {\n  if (!resp.jobComplete) throw new Error('consulta ao BigQuery nao terminou no prazo');\n  const campos = (resp.schema?.fields ?? []).map(f => f.name);\n  return (resp.rows ?? []).map(r => Object.fromEntries(r.f.map((c, i) => [campos[i], c.v])));\n}\n\n// INSERT no log de orquestracao (tb_anac_orquestracao_log)\nfunction registro(workflow, status, mensagem, detalhe) {\n  const ds = $env.ANAC_DATASET || 'tf_anac';\n  return bq(\n    `INSERT INTO \\`${$env.ANAC_PROJECT_ID}.${ds}.tb_anac_orquestracao_log\\`\n       (executado_em, workflow, execucao_id, status, mensagem, detalhe)\n     VALUES (CURRENT_TIMESTAMP(), @workflow, @execucao_id, @status, @mensagem, @detalhe)`,\n    { workflow, execucao_id: String($execution.id), status, mensagem, detalhe: JSON.stringify(detalhe) },\n  );\n}\n\nconst [d] = linhas($('Desempenho em producao').first().json);\nconst merge = $('MERGE na Gold').first().json;\nconst detalhe = { ...d, job_merge: merge.jobReference?.jobId };\nconst mensagem = `Gold atualizada: ${d?.voos ?? 0} voos, ${d?.voos_reconciliados ?? 0} com resultado real`;\nreturn [{ json: { detalhe, body: registro('TF-03 · Reprocessamento batch', 'ok', mensagem, detalhe) } }];\n"
+      },
+      "id": "87f900ea-3176-501d-88b9-d129dab2cf1a",
+      "name": "Resumo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://bigquery.googleapis.com/bigquery/v2/projects/{{ $env.ANAC_PROJECT_ID }}/queries",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Token GCP').first().json.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "1f77d083-00a3-5f26-be4a-609b0033d2e8",
+      "name": "Registrar no log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Todo dia 03:00": {
+      "main": [
+        [
+          {
+            "node": "Token GCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reprocessar agora": {
+      "main": [
+        [
+          {
+            "node": "Token GCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token GCP": {
+      "main": [
+        [
+          {
+            "node": "Chamada da procedure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamada da procedure": {
+      "main": [
+        [
+          {
+            "node": "MERGE na Gold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MERGE na Gold": {
+      "main": [
+        [
+          {
+            "node": "Consulta de desempenho",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulta de desempenho": {
+      "main": [
+        [
+          {
+            "node": "Desempenho em producao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Desempenho em producao": {
+      "main": [
+        [
+          {
+            "node": "Resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumo": {
+      "main": [
+        [
+          {
+            "node": "Registrar no log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "saveManualExecutions": true,
+    "errorWorkflow": "AnacTf00Erros001"
+  },
+  "pinData": {},
+  "tags": []
+}

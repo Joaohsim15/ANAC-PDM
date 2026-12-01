@@ -1,0 +1,13 @@
+# Build generico de imagem com a raiz do repositorio como contexto (os
+# Dockerfiles copiam schemas/features.json). Usado por simulador_deploy.sh (o n8n usa
+# cloudbuild-kaniko.yaml).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "${_DOCKERFILE}", "-t", "${_IMAGE}", "."]
+images:
+  - "${_IMAGE}"
+substitutions:
+  _IMAGE: ""
+  _DOCKERFILE: ""
+options:
+  logging: CLOUD_LOGGING_ONLY

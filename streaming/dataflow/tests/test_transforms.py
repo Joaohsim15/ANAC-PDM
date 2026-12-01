@@ -101,6 +101,7 @@ def test_dead_letter_preserva_payload_e_motivo():
     record = json.loads(dead_letter_record(b'{"x": 1}', "campos fora do contrato", now=NOW))
     assert record == {
         "error": "campos fora do contrato",
+        "etapa": "validacao",
         "failed_at": "2026-10-23T14:00:05+00:00",
         "payload": '{"x": 1}',
     }
@@ -109,4 +110,58 @@ def test_dead_letter_preserva_payload_e_motivo():
 def test_schema_bate_com_o_ddl_versionado():
     ddl = (Path(__file__).resolve().parents[3] / "sql/streaming/create_table_stream_metar.sql").read_text()
     for field in bigquery_schema(CONTRACT)["fields"]:
+        assert f"\n  {field['name']} " in ddl, f"coluna {field['name']} ausente no DDL"
+
+
+# ------------------------------------------------------- evento de voo -----
+
+from pipeline.run import bigquery_schema_voos  # noqa: E402
+from pipeline.transforms import parse_voo_event  # noqa: E402
+
+VOO = {
+    "event_id": "voo-1",
+    "event_ts": "2026-12-04T13:00:00Z",
+    "nr_voo": "9609",
+    "dt_partida_prevista": "2026-12-04T18:00:00",
+    "dt_referencia_original": "2024-12-20",
+    "dt_partida_prevista_original": "2024-12-20T18:00:00",
+    "simulation_run_id": "sim-voos-1",
+    "sg_empresa_icao": "GLO", "sg_icao_origem": "SBGO", "sg_icao_destino": "SBGR",
+    "cd_tipo_linha": "N", "sg_equipamento_icao": "B738", "dia_semana": "6", "mes": "12",
+    "nr_assentos_ofertados": 186, "hora_partida_prevista": 18, "duracao_prevista_min": 75,
+    "clima_temperatura_c": 27.0, "clima_fenomenos": "TS",
+}
+
+
+def test_voo_valido_vira_linha_com_todas_as_features():
+    row = parse_voo_event(json.dumps(VOO).encode(), CONTRACT, now=NOW)
+    assert row["nr_voo"] == "9609"
+    assert row["dt_referencia_original"] == "2024-12-20"
+    assert row["dt_partida_prevista"] == "2026-12-04T18:00:00"
+    assert row["clima_fenomenos"] == "TS"
+    # clima ausente no evento chega como nulo, nao some da linha
+    assert row["clima_pressao_hpa"] is None
+    assert {spec["name"] for spec in CONTRACT["features"]} <= set(row)
+
+
+@pytest.mark.parametrize("campo", ["sg_empresa_icao", "nr_assentos_ofertados", "nr_voo", "dt_partida_prevista"])
+def test_voo_sem_campo_obrigatorio_levanta(campo):
+    with pytest.raises(InvalidEvent):
+        parse_voo_event(json.dumps({k: v for k, v in VOO.items() if k != campo}).encode(), CONTRACT)
+
+
+@pytest.mark.parametrize("proibido", ["ds_situacao_partida", "dt_partida_real", "atrasou"])
+def test_voo_com_campo_pos_partida_e_recusado(proibido):
+    with pytest.raises(InvalidEvent, match="fora do contrato"):
+        parse_voo_event(json.dumps({**VOO, proibido: "x"}).encode(), CONTRACT)
+
+
+def test_voo_com_data_invalida_levanta():
+    with pytest.raises(InvalidEvent, match="DATE"):
+        parse_voo_event(json.dumps({**VOO, "dt_referencia_original": "20/12/2024"}).encode(), CONTRACT)
+
+
+def test_schema_de_voos_bate_com_o_ddl_versionado():
+    ddl = (Path(__file__).resolve().parents[3] / "sql/streaming/create_table_stream_voos_predicoes.sql").read_text()
+    for field in bigquery_schema_voos(CONTRACT)["fields"]:
         assert f"\n  {field['name']} " in ddl, f"coluna {field['name']} ausente no DDL"

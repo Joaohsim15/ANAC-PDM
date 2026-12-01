@@ -318,3 +318,45 @@ def test_docs_traz_exemplos_prontos_que_passam_no_contrato(client):
             assert client.post(rota, json=exemplos[nome]["value"]).status_code == 200
     invalido = spec["paths"]["/predict"]["post"]["requestBody"]["content"]["application/json"]["examples"]["invalido"]
     assert client.post("/predict", json=invalido["value"]).status_code == 422
+
+
+# ------------------------------------------------------------ /predict/lote --
+
+
+def test_lote_faz_uma_unica_chamada_ao_modelo(client, fake, fake_logger):
+    voos = [VOO_VALIDO, {**VOO_VALIDO, "hora_partida_prevista": 7}, {**VOO_VALIDO, "clima_fenomenos": "TS"}]
+    resp = client.post("/predict/lote", json={"voos": voos})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [p["prob_atraso"] for p in body["predicoes"]] == pytest.approx([0.61, 0.61, 0.61])
+    assert {p["nivel_risco"] for p in body["predicoes"]} == {"alto"}
+    assert body["contrato_versao"] == CONTRACT["version"]
+    # um lote = uma chamada ao endpoint, com os tres voos na mesma ordem
+    assert len(fake.calls) == 1
+    assert [c["hora_partida_prevista"] for c in fake.calls[0]] == [18, 7, 18]
+    # quem chama em lote (o Dataflow) persiste a predicao; a API nao duplica
+    assert fake_logger.calls == []
+
+
+def test_lote_recusa_voo_invalido_inteiro(client, fake):
+    voos = [VOO_VALIDO, {**VOO_VALIDO, "ds_situacao_partida": "Atraso 30-60"}]
+    assert client.post("/predict/lote", json={"voos": voos}).status_code == 422
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("tamanho", [0, 101])
+def test_lote_fora_do_tamanho_retorna_422(client, tamanho):
+    assert client.post("/predict/lote", json={"voos": [VOO_VALIDO] * tamanho}).status_code == 422
+
+
+def test_lote_falha_do_modelo_retorna_502(fake_explainer, fake_logger):
+    app = create_app(predictor=FakePredictor(fail=True), explainer=fake_explainer, prediction_logger=fake_logger)
+    with TestClient(app) as c:
+        assert c.post("/predict/lote", json={"voos": [VOO_VALIDO]}).status_code == 502
+
+
+@pytest.mark.parametrize("prob, nivel", [(0.60, "alto"), (0.5999, "medio"), (0.50, "medio"), (0.4999, "baixo")])
+def test_nivel_risco_segue_as_faixas_da_demo(prob, nivel):
+    from app.main import nivel_risco
+
+    assert nivel_risco(prob) == nivel

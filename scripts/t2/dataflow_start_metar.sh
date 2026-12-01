@@ -15,7 +15,8 @@ SA_FLAG=()
 
 cd "${ROOT_DIR}/streaming/dataflow" || exit 1
 log "lancando ${METAR_DATAFLOW_JOB} em ${REGION}"
-uv run --no-project --python 3.12 --with-requirements requirements.txt \
+# setuptools: o Beam empacota pipeline/ com setup.py, e o ambiente do uv nao o traz
+uv run --no-project --python 3.12 --with-requirements requirements.txt --with setuptools \
   python -m pipeline.run \
   --domain metar \
   --input_subscription "projects/${PROJECT_ID}/subscriptions/${METAR_SUBSCRIPTION}" \
