@@ -9,20 +9,20 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Mesmo padrao visual de t2-apresentacao.html: pagina unica de rolagem, cada
-   secao ocupa uma tela, tema unico claro e azulado com a paleta e as fontes do
+   secao ocupa uma tela, tema claro e azulado com a paleta e as fontes do
    Modelo de Apresentacao do Instituto de Informatica. Na impressao, cada secao
-   vira uma pagina 16:9 (e assim que sai o PDF da entrega). */
+   vira uma pagina 16:9 (e assim que sai o PDF da entrega). Tamanhos pensados
+   para projetor: nenhum texto abaixo de ~19 px no slide de 1280x720. */
 :root {
   --bg: #E4EDF5;
   --panel: #F8FBFD;
-  --ink: #212121;
-  --ink-2: #474747;
-  --muted: #757575;
-  --line: #C9D7E3;
+  --ink: #1A1A1A;
+  --ink-2: #333333;
+  --muted: #5E5E5E;
+  --line: #B9CBDB;
   --accent: #0072B9;
   --accent-dark: #005CA1;
   --accent-fill: #D2E3F1;
-  --ok: #1D7A4A;
   --warn: #A32A1E;
   --sans: "IBM Plex Sans", Arial, Helvetica, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -35,7 +35,7 @@ html { scroll-behavior: smooth; background: var(--bg); }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font-family: var(--sans); font-size: 17px; line-height: 1.55;
+  font-family: var(--sans); font-size: 23px; line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -43,126 +43,111 @@ section {
   scroll-snap-align: start;
   min-height: 100svh;
   display: flex; flex-direction: column; justify-content: center;
-  padding-block: 64px;
+  padding-block: 48px;
   padding-left: max(24px, env(safe-area-inset-left, 0px));
   padding-right: max(24px, env(safe-area-inset-right, 0px));
   border-bottom: 1px solid var(--line);
   position: relative;
 }
-section::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--accent); }
-.wrap { width: 100%; max-width: 1100px; margin-inline: auto; display: flex; flex-direction: column; gap: 24px; }
+section::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--accent); }
+.wrap { width: 100%; max-width: 1160px; margin-inline: auto; display: flex; flex-direction: column; gap: 22px; }
 
-.eyebrow {
-  display: flex; align-items: baseline; gap: 14px;
-  font-family: var(--mono); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent);
-}
-.eyebrow .n { color: var(--muted); }
+.eyebrow { font-family: var(--mono); font-size: 17px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 h1, h2 { margin: 0; font-weight: 600; text-wrap: balance; }
-h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.08; letter-spacing: -.015em; max-width: 20ch; }
-h2 { font-size: clamp(26px, 3.4vw, 38px); line-height: 1.15; letter-spacing: -.01em; max-width: 30ch; }
+h1 { font-size: 60px; line-height: 1.05; letter-spacing: -.015em; max-width: 18ch; }
+h2 { font-size: 42px; line-height: 1.12; letter-spacing: -.01em; }
 p { margin: 0; }
-.lede { color: var(--ink-2); font-size: clamp(17px, 1.9vw, 21px); max-width: 62ch; }
-.meta { font-family: var(--mono); font-size: 13px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
-code { font-family: var(--mono); font-size: .86em; }
+.lede { color: var(--ink-2); font-size: 27px; max-width: 52ch; }
+.meta { font-family: var(--mono); font-size: 17px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+code { font-family: var(--mono); font-size: .88em; }
+.note { font-size: 21px; color: var(--ink-2); border-left: 4px solid var(--accent); padding-left: 14px; }
 
-.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-.cols > * { min-width: 0; }
-.col-title { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
-.list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.list li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; }
-.list li::before { content: ""; width: 8px; height: 8px; margin-top: .6em; background: var(--accent); border-radius: 1px; }
-.note { font-size: 15px; color: var(--muted); border-left: 3px solid var(--accent); padding-left: 12px; max-width: 80ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; min-width: 0; }
+.card .t { font-weight: 600; font-size: 24px; margin-bottom: 6px; }
+.card p, .card li { font-size: 21px; color: var(--ink-2); }
+.card ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
 
-/* diagramas em SVG inline */
+/* capa: as tres entregas */
+.trail { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.trail .card .k { font-family: var(--mono); font-size: 18px; color: var(--accent-dark); font-weight: 500; letter-spacing: .04em; }
+.trail .card.now { border: 2px solid var(--accent); background: var(--accent-fill); }
+
+/* diagrama em SVG inline */
 .flow-wrap { overflow-x: auto; }
-.flow { width: 100%; min-width: 660px; height: auto; display: block; }
-.flow text { font-family: var(--mono); font-size: 13px; fill: var(--ink); }
-.flow .sub { fill: var(--muted); font-size: 11px; }
-.flow .lane { font-size: 11px; letter-spacing: .1em; fill: var(--accent); }
-.flow .lbl { font-size: 11px; fill: var(--ink-2); }
+.flow { width: 100%; min-width: 760px; height: auto; display: block; }
+.flow text { font-family: var(--sans); font-size: 20px; font-weight: 500; fill: var(--ink); }
+.flow .sub { fill: var(--ink-2); font-size: 16px; font-weight: 400; }
+.flow .lane { font-family: var(--mono); font-size: 14px; font-weight: 500; letter-spacing: .08em; fill: var(--accent); }
+.flow .wfl { font-size: 18px; fill: var(--accent-dark); }
+.flow .lbl { font-size: 15px; font-weight: 400; fill: var(--ink-2); }
 .flow .lbl.warn { fill: var(--warn); }
 .flow .node { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
-.flow .node.hot { stroke: var(--accent); stroke-width: 2; }
-.flow .node.dlq { stroke: var(--warn); stroke-width: 1.5; }
-.flow .band { fill: var(--accent-fill); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 5 4; }
-.flow .edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
-.flow .edge.hot { stroke: var(--accent); stroke-width: 2; }
-.flow .edge.warn { stroke: var(--warn); stroke-dasharray: 4 3; }
-.flow .edge.ctl { stroke: var(--accent); stroke-dasharray: 3 3; }
+.flow .node.hot { stroke: var(--accent); stroke-width: 2.5; }
+.flow .node.dlq { stroke: var(--warn); stroke-width: 2; }
+.flow .band { fill: var(--accent-fill); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 6 4; }
+.flow .edge { stroke: var(--muted); stroke-width: 2; fill: none; }
+.flow .edge.hot { stroke: var(--accent); stroke-width: 2.5; }
+.flow .edge.warn { stroke: var(--warn); stroke-dasharray: 5 4; }
+.flow .edge.ctl { stroke: var(--accent); stroke-dasharray: 4 4; }
 .flow .arrow { fill: var(--muted); }
 .flow .arrow.hot { fill: var(--accent); }
 .flow .arrow.warn { fill: var(--warn); }
 
-/* cartoes de especificacao */
-.spec { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.spec > div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; }
-.spec .t { font-weight: 600; margin-bottom: 6px; }
-.spec ul { margin: 0; padding-left: 18px; font-size: 15px; color: var(--ink-2); display: grid; gap: 3px; }
-
-/* separador de parte */
-.part { background: var(--accent-fill); }
-.part h2 { font-size: clamp(30px, 4.2vw, 46px); max-width: 24ch; }
-
 /* etapas numeradas lado a lado */
-.steps { margin: 0; padding: 0; list-style: none; counter-reset: etapa; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.steps li { counter-increment: etapa; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; position: relative; }
-.steps li::before { content: counter(etapa); font-family: var(--mono); font-size: 13px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--panel); }
-.steps li:not(:last-child)::after { content: ""; position: absolute; right: -12px; top: 28px; width: 10px; height: 2px; background: var(--accent); }
-.steps .t { font-weight: 600; font-size: 17px; }
-.steps p { color: var(--ink-2); font-size: 15px; }
-
-/* workflows do n8n */
-.wf { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-.wf > div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; display: grid; gap: 6px; align-content: start; }
-.wf .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.wf .t { font-weight: 600; }
-.wf .trig { font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-dark); border: 1px solid var(--accent); border-radius: 3px; padding: 0 6px; white-space: nowrap; }
-.wf p { font-size: 15px; color: var(--ink-2); }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: etapa; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.steps li { counter-increment: etapa; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.steps li::before { content: counter(etapa); font-family: var(--mono); font-size: 18px; font-weight: 500; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--panel); }
+.steps li:not(:last-child)::after { content: ""; position: absolute; right: -14px; top: 34px; width: 12px; height: 3px; background: var(--accent); }
 
 /* numeros medidos */
-.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; display: grid; gap: 2px; }
-.kpi .v { font-family: var(--mono); font-size: clamp(26px, 3vw, 34px); font-weight: 500; color: var(--accent-dark); font-variant-numeric: tabular-nums; line-height: 1.15; }
-.kpi .k { font-size: 14px; color: var(--ink-2); }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.kpi .v { font-family: var(--mono); font-size: 50px; font-weight: 500; color: var(--accent-dark); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.kpi .k { font-size: 21px; color: var(--ink-2); }
 
-/* tabela */
-.tbl-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 15px; }
-th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
-td.why { color: var(--ink-2); }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 
-/* links finais */
-.links { display: grid; gap: 12px; }
-.links > div { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; }
-.links .t { font-weight: 600; margin-bottom: 4px; }
-.links a { font-family: var(--mono); font-size: 14px; color: var(--accent-dark); overflow-wrap: anywhere; }
-.links p { font-size: 15px; color: var(--ink-2); margin-top: 6px; }
-.badge { display: inline-block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 3px; background: var(--warn); color: var(--panel); margin-left: 8px; vertical-align: 2px; }
+/* workflows do n8n */
+.wf .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.wf .head .t { margin: 0; }
+.trig { font-family: var(--mono); font-size: 16px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-dark); border: 1.5px solid var(--accent); border-radius: 4px; padding: 0 8px; white-space: nowrap; }
+
+/* lista simples */
+.list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.list li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; font-size: 22px; color: var(--ink-2); }
+.list li::before { content: ""; width: 10px; height: 10px; margin-top: .55em; background: var(--accent); border-radius: 2px; }
+
+/* roteiro da demo */
+.demo { margin: 0; padding: 0; list-style: none; counter-reset: passo; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: 14px 28px; }
+.demo li { counter-increment: passo; display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; font-size: 25px; }
+.demo li::before { content: counter(passo); font-family: var(--mono); font-size: 20px; font-weight: 500; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--panel); }
+.demo b { font-weight: 600; }
+
+.foot { display: flex; flex-wrap: wrap; gap: 12px 40px; align-items: baseline; border-top: 1px solid var(--line); padding-top: 18px; font-size: 21px; color: var(--ink-2); }
+.foot a { font-family: var(--mono); font-size: 21px; color: var(--accent-dark); overflow-wrap: anywhere; }
 
 /* impressao (PDF): uma secao por pagina 16:9 */
 @page { size: 1280px 720px; margin: 0; }
 @media print {
   html, body { background: var(--bg); scroll-snap-type: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  section { min-height: 0; height: 720px; padding-block: 34px; padding-inline: 56px; break-after: page; break-inside: avoid; border-bottom: 0; overflow: hidden; }
+  section { min-height: 0; height: 720px; padding-block: 40px; padding-inline: 64px; break-after: page; break-inside: avoid; border-bottom: 0; overflow: hidden; }
   section:last-of-type { break-after: auto; }
-  .wrap { max-width: none; gap: 16px; }
-  body { font-size: 18px; }
-  h1 { font-size: 54px; max-width: 22ch; }
-  h2 { font-size: 34px; max-width: 44ch; }
-  .lede { font-size: 21px; max-width: 74ch; }
+  .wrap { max-width: none; }
   .flow { min-width: 0; }
 }
 
 /* so na tela: o Chrome avalia max-width contra a pagina ao imprimir */
 @media screen and (max-width: 820px) {
-  .cols, .wf { grid-template-columns: 1fr; }
-  .spec { grid-template-columns: 1fr; }
-  .steps { grid-template-columns: 1fr; }
+  body { font-size: 18px; }
+  h1 { font-size: 38px; }
+  h2 { font-size: 28px; }
+  .lede { font-size: 20px; }
+  .trail, .steps, .kpis, .grid3, .grid2, .demo { grid-template-columns: 1fr; }
+  .demo { grid-auto-flow: row; grid-template-rows: none; }
   .steps li::after { display: none; }
-  .kpis { grid-template-columns: repeat(2, 1fr); }
-  section { min-height: auto; padding-block: 48px; }
+  .kpi .v { font-size: 36px; }
+  section { min-height: auto; padding-block: 40px; }
 }
 </style>
 </head>
@@ -170,251 +155,156 @@ td.why { color: var(--ink-2); }
 
 <section id="capa" aria-label="Capa">
   <div class="wrap">
-    <div class="meta">INF/UFG · PDM_BIA</div>
-    <div class="eyebrow">Streaming, inferência e orquestração</div>
-    <h1>Predição de atraso de voos em tempo real, de ponta a ponta</h1>
-    <p class="lede">Cada voo programado entra como evento no Pub/Sub. O Dataflow chama a API do modelo no Cloud Run, enriquece o voo com a probabilidade de atraso e grava no BigQuery. O n8n dispara, monitora e reprocessa o fluxo, e cada predição é conferida depois com o atraso real.</p>
-  </div>
-</section>
-
-<section id="evolucao" aria-label="Evolução das entregas">
-  <div class="wrap">
-    <div class="eyebrow">Três entregas, um sistema</div>
-    <h2>O Trabalho Final liga o streaming ao modelo e automatiza o ciclo</h2>
-    <div class="tbl-wrap">
-    <table>
-      <thead><tr><th>Entrega</th><th>O que acrescentou</th><th>Peças no GCP</th></tr></thead>
-      <tbody>
-        <tr><td>T1 · Medallion</td><td class="why">9 anos de voos (6,19 milhões) em Bronze, Silver e Gold; modelo de classificação treinado em SQL.</td><td><code>Cloud Storage</code>, <code>BigQuery</code>, <code>BigQuery ML</code></td></tr>
-        <tr><td>T2 · Híbrida</td><td class="why">Clima dos aeroportos em streaming; modelo publicado no Vertex AI; API REST privada.</td><td><code>Pub/Sub</code>, <code>Dataflow</code>, <code>Vertex AI</code>, <code>Cloud Run</code></td></tr>
-        <tr><td><b>TF · Integrada</b></td><td class="why"><b>O próprio voo vira evento e é classificado no caminho</b>: o Dataflow chama a API, grava o voo enriquecido e um workflow orquestra tudo.</td><td><code>Dataflow → Cloud Run</code>, <code>n8n</code>, <code>Cloud SQL</code>, <code>Cloud Run Job</code></td></tr>
-      </tbody>
-    </table>
+    <div class="meta">INF/UFG · PDM_BIA · Trabalho Final</div>
+    <h1>Predição de atraso de voos em tempo real</h1>
+    <p class="lede">Cada voo programado vira evento, é classificado pela API do modelo no meio do pipeline e chega ao BigQuery com a probabilidade de atraso. O n8n dispara, monitora e reprocessa o fluxo.</p>
+    <div class="trail">
+      <div class="card"><div class="k">T1 · Medallion</div><p>6,19 milhões de voos e modelo em BigQuery ML</p></div>
+      <div class="card"><div class="k">T2 · Híbrida</div><p>Clima em streaming, Vertex AI e API</p></div>
+      <div class="card now"><div class="k">TF · Integrada</div><p>Dataflow chama a API e o n8n orquestra</p></div>
     </div>
-    <p class="note">A pergunta continua a mesma: este voo vai partir com mais de 15 minutos de atraso? A resposta é uma probabilidade, calculada antes da decolagem, só com o que se sabe na hora da programação: companhia, rota, aeronave, horário, calendário e o clima mais recente na origem.</p>
   </div>
 </section>
 
 <section id="arquitetura" aria-label="Arquitetura integrada">
   <div class="wrap">
-    <div class="eyebrow">Arquitetura integrada</div>
-    <h2>Do voo programado à predição gravada, com o n8n por cima</h2>
+    <div class="eyebrow">Arquitetura</div>
+    <h2>Do voo programado à predição gravada</h2>
     <div class="flow-wrap">
-    <svg class="flow" viewBox="0 0 1000 400" role="img" aria-label="O n8n dispara o simulador de voos (Cloud Run Job), que relê um dia histórico da Gold e publica no Pub/Sub anac-voos. O Dataflow valida, agrupa em lotes e chama a API no Cloud Run, que consulta o modelo no Vertex AI. O voo enriquecido vai para a tabela de streaming no BigQuery; eventos inválidos ou lotes que falham vão para o dead-letter. Uma procedure junta a predição ao atraso real na Gold de predições. O n8n monitora API, Vertex, Dataflow e BigQuery e registra tudo num log de orquestração.">
+    <svg class="flow" viewBox="0 0 1000 416" role="img" aria-label="O n8n dispara o simulador de voos (Cloud Run Job), que relê um dia histórico da Gold e publica no Pub/Sub anac-voos. O Dataflow valida, agrupa em lotes e chama a API no Cloud Run, que consulta o modelo no Vertex AI. O voo enriquecido vai para o BigQuery; eventos recusados ou lotes que falham vão para o dead-letter. Uma procedure junta a predição ao atraso real na Gold de predições. O n8n monitora os serviços e registra tudo num log.">
       <defs>
-        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>
-        <marker id="a1h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow hot" d="M0,0 L10,5 L0,10 z"/></marker>
-        <marker id="a1w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow warn" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="a1h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow hot" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="a1w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="arrow warn" d="M0,0 L10,5 L0,10 z"/></marker>
       </defs>
 
       <!-- faixa de orquestracao -->
-      <rect class="band" x="10" y="8" width="980" height="64" rx="6"/>
-      <text class="lane" x="24" y="28">ORQUESTRAÇÃO · n8n NO CLOUD RUN + CLOUD SQL</text>
-      <text x="24" y="52">TF-01 dispara</text>
-      <text x="230" y="52">TF-02 monitora a cada 15 min</text>
-      <text x="530" y="52">TF-03 reprocessa (diário)</text>
-      <text x="800" y="52">TF-00 registra erros</text>
+      <rect class="band" x="6" y="6" width="988" height="66" rx="6"/>
+      <text class="lane" x="20" y="27">n8n · ORQUESTRAÇÃO (TRACEJADO AZUL)</text>
+      <text class="wfl" x="20" y="57">TF-01 dispara</text>
+      <text class="wfl" x="270" y="57">TF-02 monitora</text>
+      <text class="wfl" x="540" y="57">TF-03 reprocessa</text>
+      <text class="wfl" x="790" y="57">TF-00 registra erros</text>
 
-      <!-- linha principal -->
+      <!-- tempo real -->
       <text class="lane" x="10" y="112">TEMPO REAL</text>
-      <rect class="node" x="10" y="122" width="150" height="62" rx="4"/>
-      <text x="22" y="147">Simulador</text><text class="sub" x="22" y="167">Cloud Run Job</text>
-      <rect class="node hot" x="190" y="122" width="140" height="62" rx="4"/>
-      <text x="202" y="147">Pub/Sub</text><text class="sub" x="202" y="167">anac-voos</text>
-      <rect class="node hot" x="360" y="122" width="190" height="62" rx="4"/>
-      <text x="372" y="147">Dataflow</text><text class="sub" x="372" y="167">valida → lote → API</text>
-      <rect class="node hot" x="600" y="122" width="170" height="62" rx="4"/>
-      <text x="612" y="147">Cloud Run</text><text class="sub" x="612" y="167">anac-api /predict/lote</text>
-      <rect class="node hot" x="820" y="122" width="150" height="62" rx="4"/>
-      <text x="832" y="147">Vertex AI</text><text class="sub" x="832" y="167">modelo BigQuery ML</text>
+      <rect class="node" x="10" y="124" width="160" height="70" rx="5"/>
+      <text x="24" y="154">Simulador</text><text class="sub" x="24" y="180">Cloud Run Job</text>
+      <rect class="node hot" x="200" y="124" width="130" height="70" rx="5"/>
+      <text x="214" y="154">Pub/Sub</text><text class="sub" x="214" y="180">anac-voos</text>
+      <rect class="node hot" x="360" y="124" width="190" height="70" rx="5"/>
+      <text x="374" y="154">Dataflow</text><text class="sub" x="374" y="180">valida → lote → API</text>
+      <rect class="node hot" x="600" y="124" width="170" height="70" rx="5"/>
+      <text x="614" y="154">Cloud Run</text><text class="sub" x="614" y="180">API /predict/lote</text>
+      <rect class="node hot" x="810" y="124" width="160" height="70" rx="5"/>
+      <text x="824" y="154">Vertex AI</text><text class="sub" x="824" y="180">BigQuery ML</text>
 
-      <path class="edge" d="M160,153 H188" marker-end="url(#a1)"/>
-      <path class="edge" d="M330,153 H358" marker-end="url(#a1)"/>
-      <path class="edge hot" d="M550,145 H598" marker-end="url(#a1h)"/>
-      <path class="edge hot" d="M598,163 H552" marker-end="url(#a1h)"/>
-      <text class="lbl" x="556" y="138">HTTP</text>
-      <path class="edge" d="M770,153 H818" marker-end="url(#a1)"/>
+      <path class="edge" d="M170,159 H198" marker-end="url(#a1)"/>
+      <path class="edge" d="M330,159 H358" marker-end="url(#a1)"/>
+      <path class="edge hot" d="M550,150 H598" marker-end="url(#a1h)"/>
+      <path class="edge hot" d="M598,170 H552" marker-end="url(#a1h)"/>
+      <text class="lbl" x="557" y="141">HTTP</text>
+      <path class="edge" d="M770,159 H808" marker-end="url(#a1)"/>
 
       <!-- saidas do dataflow -->
-      <rect class="node hot" x="360" y="232" width="190" height="62" rx="4"/>
-      <text x="372" y="257">BigQuery</text><text class="sub" x="372" y="277">voo + probabilidade</text>
-      <path class="edge hot" d="M455,184 V230" marker-end="url(#a1h)"/>
-      <rect class="node dlq" x="600" y="232" width="170" height="62" rx="4"/>
-      <text x="612" y="257">Dead-letter</text><text class="sub" x="612" y="277">anac-voos-dlq + etapa</text>
-      <path class="edge warn" d="M530,184 V205 H685 V230" marker-end="url(#a1w)"/>
-      <text class="lbl warn" x="600" y="200">recusa ou falha</text>
+      <rect class="node hot" x="360" y="240" width="190" height="70" rx="5"/>
+      <text x="374" y="270">BigQuery</text><text class="sub" x="374" y="296">voo + probabilidade</text>
+      <path class="edge hot" d="M455,194 V238" marker-end="url(#a1h)"/>
+      <rect class="node dlq" x="600" y="240" width="170" height="70" rx="5"/>
+      <text x="614" y="270">Dead-letter</text><text class="sub" x="614" y="296">recusado + etapa</text>
+      <path class="edge warn" d="M530,194 V216 H685 V238" marker-end="url(#a1w)"/>
+      <text class="lbl warn" x="572" y="210">recusa ou falha</text>
+      <rect class="node" x="810" y="240" width="160" height="70" rx="5"/>
+      <text x="824" y="270">Log</text><text class="sub" x="824" y="296">execuções e erros</text>
 
       <!-- batch -->
-      <text class="lane" x="10" y="222">BATCH</text>
-      <rect class="node" x="10" y="232" width="150" height="62" rx="4"/>
-      <text x="22" y="257">Gold com clima</text><text class="sub" x="22" y="277">1 dia, sem rótulo</text>
-      <path class="edge" d="M85,232 V186" marker-end="url(#a1)"/>
-      <rect class="node" x="10" y="340" width="150" height="52" rx="4"/>
-      <text x="22" y="362">Gold do T1</text><text class="sub" x="22" y="380">atraso real</text>
-      <rect class="node hot" x="360" y="340" width="190" height="52" rx="4"/>
-      <text x="372" y="362">Gold de predições</text><text class="sub" x="372" y="380">MERGE idempotente</text>
-      <path class="edge" d="M455,294 V338" marker-end="url(#a1)"/>
-      <path class="edge" d="M160,366 H358" marker-end="url(#a1)"/>
-      <rect class="node" x="820" y="232" width="150" height="62" rx="4"/>
-      <text x="832" y="257">Log (BigQuery)</text><text class="sub" x="832" y="277">execuções e erros</text>
+      <text class="lane" x="10" y="232">BATCH</text>
+      <rect class="node" x="10" y="240" width="160" height="70" rx="5"/>
+      <text x="24" y="270">Gold + clima</text><text class="sub" x="24" y="296">1 dia, sem rótulo</text>
+      <path class="edge" d="M90,240 V196" marker-end="url(#a1)"/>
+      <rect class="node" x="10" y="350" width="160" height="60" rx="5"/>
+      <text x="24" y="376">Gold do T1</text><text class="sub" x="24" y="399">atraso real</text>
+      <rect class="node hot" x="360" y="350" width="190" height="60" rx="5"/>
+      <text x="374" y="376">Gold de predições</text><text class="sub" x="374" y="399">MERGE idempotente</text>
+      <path class="edge" d="M455,310 V348" marker-end="url(#a1)"/>
+      <path class="edge" d="M170,380 H358" marker-end="url(#a1)"/>
 
       <!-- controle do n8n: cada linha passa entre as caixas, sem cruzar nenhuma -->
-      <path class="edge ctl" d="M120,72 V120" marker-end="url(#a1h)"/>
-      <path class="edge ctl" d="M330,72 V100 H455 V120" marker-end="url(#a1h)"/>
-      <path class="edge ctl" d="M700,72 V100 H795 V320 H500 V338" marker-end="url(#a1h)"/>
-      <path class="edge ctl" d="M982,72 V263 H972" marker-end="url(#a1h)"/>
+      <path class="edge ctl" d="M120,72 V122" marker-end="url(#a1h)"/>
+      <path class="edge ctl" d="M330,72 V96 H455 V122" marker-end="url(#a1h)"/>
+      <path class="edge ctl" d="M700,72 V96 H790 V330 H500 V348" marker-end="url(#a1h)"/>
+      <path class="edge ctl" d="M984,72 V275 H972" marker-end="url(#a1h)"/>
     </svg>
     </div>
-    <p class="note">Linhas tracejadas em azul: ações do n8n. A API continua sem consultar tabela alguma: o evento já leva as 19 variáveis do modelo, inclusive o clima mais recente na origem.</p>
-  </div>
-</section>
-
-<section id="parte-a" class="part" aria-label="Parte A: integração streaming e IA">
-  <div class="wrap">
-    <div class="eyebrow">Parte A</div>
-    <h2>Integração streaming + IA</h2>
-    <p class="lede">Como um voo programado vira evento, é classificado pela API no meio do pipeline e chega ao BigQuery já enriquecido.</p>
   </div>
 </section>
 
 <section id="evento" aria-label="Caminho de um evento">
   <div class="wrap">
-    <div class="eyebrow"><span class="n">A1</span> Caminho de um evento</div>
+    <div class="eyebrow">Parte A · Streaming + IA</div>
     <h2>O voo é classificado no caminho, antes de ser gravado</h2>
     <ol class="steps">
-      <li><div class="t">Publicação</div><p>O simulador relê um dia que o modelo não viu no treino (20/12/2024), traz a partida para hoje e publica cada voo no Pub/Sub, sem o rótulo.</p></li>
-      <li><div class="t">Validação</div><p>O Dataflow confere cada evento contra o contrato de 19 variáveis. Campo fora do contrato, como a situação da partida, é recusado.</p></li>
-      <li><div class="t">Inferência</div><p>Os voos válidos são agrupados em lotes de até 50, com espera máxima de 2 s, e cada lote é um <code>POST /predict/lote</code> na API, que faz uma única chamada ao Vertex AI.</p></li>
-      <li><div class="t">Enriquecimento</div><p>O voo ganha <code>prob_atraso</code>, <code>nivel_risco</code>, o modelo usado, a latência e o número de tentativas, e é gravado no BigQuery.</p></li>
+      <li class="card"><div class="t">Publicação</div><p>O simulador relê 20/12/2024, dia fora do treino, e publica cada voo sem o rótulo.</p></li>
+      <li class="card"><div class="t">Validação</div><p>O Dataflow confere as 19 variáveis e recusa campo de depois da partida.</p></li>
+      <li class="card"><div class="t">Inferência</div><p>Lotes de até 50 voos: um <code>POST</code> na API, uma chamada ao Vertex AI.</p></li>
+      <li class="card"><div class="t">Enriquecimento</div><p>Voo + <code>prob_atraso</code> + nível de risco + latência, no BigQuery.</p></li>
     </ol>
     <div class="kpis">
-      <div class="kpi"><div class="v">120/120</div><div class="k">voos com predição em cada execução</div></div>
-      <div class="kpi"><div class="v">~200 ms</div><div class="k">latência p95 da API por lote</div></div>
-      <div class="kpi"><div class="v">~3,2 s</div><div class="k">da publicação à predição gravada (p95)</div></div>
-      <div class="kpi"><div class="v">1</div><div class="k">tentativa por lote: nenhum retry necessário</div></div>
+      <div class="card kpi"><div class="v">120/120</div><div class="k">voos com predição</div></div>
+      <div class="card kpi"><div class="v">~200 ms</div><div class="k">latência p95 da API por lote</div></div>
+      <div class="card kpi"><div class="v">~3,2 s</div><div class="k">da publicação à predição (p95)</div></div>
     </div>
-    <p class="note">Medido nos ensaios no GCP, com o modelo implantado no Vertex AI e o job de streaming ativo.</p>
   </div>
 </section>
 
-<section id="falhas" aria-label="Retry e dead-letter">
+<section id="falhas" aria-label="Falhas e reconciliação">
   <div class="wrap">
-    <div class="eyebrow"><span class="n">A2</span> Quando algo falha</div>
-    <h2>Repete o que pode dar certo; o resto vai para o dead-letter</h2>
-    <div class="spec">
-      <div>
-        <div class="t">Falha transitória</div>
+    <div class="eyebrow">Parte A · Robustez</div>
+    <h2>Repete o que é transitório, isola o resto e reconcilia sem duplicar</h2>
+    <div class="grid3">
+      <div class="card">
+        <div class="t">Retry</div>
         <ul>
-          <li>Timeout, conexão recusada, 401 (renova o token), 408, 429 e 5xx.</li>
-          <li>Backoff exponencial com jitter: 0,5 → 1 → 2 → 4 s, até 5 tentativas.</li>
+          <li>Timeout, 401, 408, 429 e 5xx</li>
+          <li>Backoff 0,5 → 1 → 2 → 4 s</li>
+          <li>Até 5 tentativas</li>
         </ul>
       </div>
-      <div>
-        <div class="t">Falha definitiva</div>
-        <ul>
-          <li>Outro 4xx ou resposta com número errado de predições.</li>
-          <li>HTTP 200 sem uma predição por voo também é falha.</li>
-          <li>Não repete: vai direto para o dead-letter.</li>
-        </ul>
-      </div>
-      <div>
+      <div class="card">
         <div class="t">Dead-letter</div>
         <ul>
-          <li>Tópico <code>anac-voos-dlq</code> com o payload, o erro e a <code>etapa</code>: <code>validacao</code> ou <code>inferencia</code>.</li>
-          <li>O pipeline continua rodando.</li>
+          <li>Evento inválido, outro 4xx ou resposta incompleta</li>
+          <li>Vai com o erro e a <code>etapa</code></li>
+          <li>O pipeline segue rodando</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="t">Reconciliação</div>
+        <ul>
+          <li><code>MERGE</code> na Gold de predições</li>
+          <li>Junta o atraso real ao voo</li>
+          <li>Rodar de novo não duplica</li>
         </ul>
       </div>
     </div>
-    <div class="cols">
-      <ul class="list">
-        <li><span>Uma sessão HTTP por worker, criada uma vez, e token de identidade em cache por 45 min: a API é privada.</span></li>
-        <li><span>Um único job Dataflow com dois ramos (clima e voos): o custo é por worker ligado, e os dois compartilham o contrato.</span></li>
-      </ul>
-      <p class="note">Testado com uma API local que falha na primeira chamada e responde na segunda: o lote é uma única requisição, o retry acontece e, com a API fora do ar, o lote vai para o dead-letter sem derrubar o pipeline.</p>
-    </div>
+    <p class="note">Ensaio no GCP: 1ª execução inseriu 120 linhas; a 2ª inseriu 0 e atualizou 120. O atraso real nunca volta ao evento, à API nem ao treino.</p>
   </div>
 </section>
 
-<section id="persistencia" aria-label="Persistência e reconciliação">
+<section id="orquestracao" aria-label="Orquestração com n8n">
   <div class="wrap">
-    <div class="eyebrow"><span class="n">A3</span> Persistência e reconciliação</div>
-    <h2>Streaming grava rápido; o batch confere com o que de fato aconteceu</h2>
-    <div class="tbl-wrap">
-    <table>
-      <thead><tr><th>Tabela</th><th>Escrita por</th><th>Partição · cluster</th><th>Papel</th></tr></thead>
-      <tbody>
-        <tr><td><code>tb_anac_stream_voos_predicoes</code></td><td>Dataflow, streaming inserts</td><td>dia do evento · companhia, origem</td><td class="why">O voo enriquecido, consultável segundos depois da publicação.</td></tr>
-        <tr><td><code>tb_anac_gold_predicoes_voos</code></td><td>procedure, via TF-03</td><td>dia do evento · companhia, origem</td><td class="why">Predição deduplicada e juntada ao atraso real pela chave original do voo.</td></tr>
-        <tr><td><code>tb_anac_orquestracao_log</code></td><td>workflows do n8n</td><td>dia · workflow, status</td><td class="why">Uma linha por execução e por erro: o canal de alerta do projeto.</td></tr>
-      </tbody>
-    </table>
+    <div class="eyebrow">Parte B · Orquestração</div>
+    <h2>Quatro workflows do n8n, versionados no Git</h2>
+    <div class="grid2 wf">
+      <div class="card"><div class="head"><span class="t">TF-01 · Tempo real</span><span class="trig">manual</span></div><p>Confere pré-condições, dispara o simulador e espera todos os voos terem predição.</p></div>
+      <div class="card"><div class="head"><span class="t">TF-02 · Saúde</span><span class="trig">15 em 15 min</span></div><p>Checa API, Vertex AI, Dataflow e dados recentes no BigQuery.</p></div>
+      <div class="card"><div class="head"><span class="t">TF-03 · Reprocessamento</span><span class="trig">diário</span></div><p>Faz o <code>MERGE</code> na Gold e mede a predição contra o atraso real.</p></div>
+      <div class="card"><div class="head"><span class="t">TF-00 · Erros</span><span class="trig">ao falhar</span></div><p>Toda falha vira uma linha no log de orquestração.</p></div>
     </div>
-    <div class="cols">
-      <ul class="list">
-        <li><span>Streaming inserts podem repetir um evento quando o Dataflow reenvia um lote. A procedure deduplica por <code>event_id</code> e faz <code>MERGE</code>: rodar de novo não duplica nada.</span></li>
-        <li><span>O atraso real entra só na Gold de predições, para medir o modelo em produção. Ele nunca volta para o evento, para a API ou para o treino.</span></li>
-      </ul>
-      <p class="note">No ensaio, a primeira execução inseriu 120 linhas; a segunda, sobre a mesma janela, inseriu 0 e atualizou 120. Todas as predições foram reconciliadas com o resultado real.</p>
-    </div>
-  </div>
-</section>
-
-<section id="parte-b" class="part" aria-label="Parte B: orquestração">
-  <div class="wrap">
-    <div class="eyebrow">Parte B</div>
-    <h2>Orquestração com n8n</h2>
-    <p class="lede">Quatro workflows versionados no Git disparam o fluxo, vigiam a saúde dos serviços, reprocessam a Gold e registram cada erro.</p>
-  </div>
-</section>
-
-<section id="workflows" aria-label="Workflows">
-  <div class="wrap">
-    <div class="eyebrow"><span class="n">B1</span> Workflows</div>
-    <h2>Cada workflow cobre uma parte do ciclo de vida do fluxo</h2>
-    <div class="wf">
-      <div>
-        <div class="head"><span class="t">TF-01 · Fluxo em tempo real</span><span class="trig">manual</span></div>
-        <p>Confere as pré-condições (API respondendo, job do Dataflow ativo), dispara o simulador como Cloud Run Job e consulta o BigQuery a cada 15 s até todos os voos terem predição. Fecha com o resumo: voos, latência p95 e tempo até a predição.</p>
-      </div>
-      <div>
-        <div class="head"><span class="t">TF-02 · Monitoramento de saúde</span><span class="trig">a cada 15 min</span></div>
-        <p>Checa a API no Cloud Run, o modelo implantado no Vertex AI, o job do Dataflow e o frescor dos dados no BigQuery. Checagem reprovada faz o workflow falhar de propósito.</p>
-      </div>
-      <div>
-        <div class="head"><span class="t">TF-03 · Reprocessamento batch</span><span class="trig">diário, 03:00</span></div>
-        <p>Chama a procedure que faz o <code>MERGE</code> na Gold de predições e lê o desempenho em produção: voos reconciliados e predição contra o atraso real.</p>
-      </div>
-      <div>
-        <div class="head"><span class="t">TF-00 · Tratamento de erros</span><span class="trig">ao falhar</span></div>
-        <p>É o error workflow dos outros três. Toda falha não tratada vira uma linha com <code>status = erro</code> no log de orquestração do BigQuery.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="decisoes" aria-label="Decisões de orquestração">
-  <div class="wrap">
-    <div class="eyebrow"><span class="n">B2</span> Decisões</div>
-    <h2>Sem credencial guardada, com o Git como fonte da verdade</h2>
-    <div class="cols">
-      <div>
-        <div class="col-title">Como o n8n roda</div>
-        <ul class="list">
-          <li><span>n8n 2.49.9 no Cloud Run, com o estado em Cloud SQL Postgres. Senha do banco e chave de criptografia ficam no Secret Manager.</span></li>
-          <li><span>A imagem leva os workflows do repositório. A cada inicialização, eles são importados e publicados.</span></li>
-          <li><span>Escala a zero fora da apresentação; com uma instância e CPU sempre ligada, os agendamentos rodam.</span></li>
-        </ul>
-      </div>
-      <div>
-        <div class="col-title">Como fala com o GCP</div>
-        <ul class="list">
-          <li><span>Token obtido do servidor de metadados do Cloud Run, com a conta de serviço do próprio serviço. Nenhuma chave criada, exportada ou colada na UI.</span></li>
-          <li><span>Chamadas diretas às APIs REST: Cloud Run Admin, Dataflow, Vertex AI e BigQuery.</span></li>
-          <li><span>Projeto, região e URL da API chegam por variável de ambiente, e não ficam fixos no JSON.</span></li>
-        </ul>
-      </div>
-    </div>
-    <p class="note">n8n em vez de Cloud Composer (Airflow gerenciado): o Composer custa cerca de US$ 300 por mês ligado. O n8n no Cloud Run com o menor Cloud SQL custa centavos por hora e desliga por completo.</p>
+    <ul class="list">
+      <li><span>Sem chave guardada: o token vem da conta de serviço do próprio Cloud Run.</span></li>
+      <li><span>n8n no Cloud Run com Cloud SQL em vez do Composer (~US$ 300/mês): desliga por completo.</span></li>
+    </ul>
   </div>
 </section>
 
@@ -422,47 +312,17 @@ td.why { color: var(--ink-2); }
   <div class="wrap">
     <div class="eyebrow">Demonstração</div>
     <h2>Em execução no GCP</h2>
-    <div class="cols">
-      <div>
-        <div class="col-title">Orquestração e tempo real</div>
-        <ul class="list">
-          <li>TF-02: as quatro checagens de saúde verdes.</li>
-          <li>TF-01: o simulador publica, o Dataflow chama a API e o n8n confere a chegada.</li>
-          <li>Job do Dataflow com a etapa que chama a API e as métricas por lote.</li>
-          <li>Voos no BigQuery já com a probabilidade de atraso.</li>
-        </ul>
-      </div>
-      <div>
-        <div class="col-title">Robustez e batch</div>
-        <ul class="list">
-          <li>Evento com campo pós-partida publicado à mão e retido no dead-letter.</li>
-          <li><span>TF-03: <code>MERGE</code> na Gold, com a predição ao lado do atraso real.</span></li>
-          <li>Log de orquestração com cada execução da sessão.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section id="links" aria-label="Código e links">
-  <div class="wrap">
-    <div class="eyebrow">Código e links</div>
-    <h2>Repositório, API e testes</h2>
-    <div class="cols">
-      <div class="links">
-        <div><div class="t">Código no GitHub</div><a href="https://github.com/Joaohsim15/ANAC-PDM">github.com/Joaohsim15/ANAC-PDM</a><p>Versão entregue: tag <code>v3-final</code>. Pipeline Dataflow, API, simulador, workflows do n8n em JSON, SQL e o guia de operação em <code>docs/tf-operacao.md</code>.</p></div>
-        <div><div class="t">API no Cloud Run <span class="badge">privada</span></div><a href="https://anac-api-945558234213.us-central1.run.app">anac-api-945558234213.us-central1.run.app</a><p>Sem token de identidade, responde 403. Cada predição consulta um endpoint cobrado no Vertex AI, então o acesso fica restrito a contas do projeto.</p></div>
-      </div>
-      <div style="display:grid; gap:12px; align-content:start; min-width:0">
-        <div class="col-title" style="margin:0">Testado</div>
-        <ul class="list">
-          <li>120 testes automatizados: API, pipeline e simulador.</li>
-          <li>Lote numa única requisição, retry na falha transitória e dead-letter com a API fora do ar.</li>
-          <li>Evento fora do contrato recusado na validação.</li>
-          <li><span><code>MERGE</code> idempotente: rodar duas vezes não duplica.</span></li>
-          <li>Ensaio no GCP: 120 de 120 voos com predição, p95 de ~200 ms na API.</li>
-        </ul>
-      </div>
+    <ol class="demo">
+      <li><span><b>TF-02</b>: saúde toda verde</span></li>
+      <li><span><b>TF-01</b>: simulador publica 120 voos</span></li>
+      <li><span><b>Dataflow</b>: chamada à API por lote</span></li>
+      <li><span><b>Evento inválido</b> no dead-letter</span></li>
+      <li><span><b>BigQuery</b>: voo com <code>prob_atraso</code></span></li>
+      <li><span><b>TF-03</b>: <code>MERGE</code> com o atraso real</span></li>
+    </ol>
+    <div class="foot">
+      <a href="https://github.com/Joaohsim15/ANAC-PDM">github.com/Joaohsim15/ANAC-PDM</a>
+      <span>tag <code>v3-final</code> · 120 testes automatizados</span>
     </div>
   </div>
 </section>
