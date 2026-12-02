@@ -192,6 +192,24 @@ prazo.
 - Ensaio de 01/12: 120/120 voos com predição, latência p95 da API de 204 ms,
   publicação → predição p95 de 3,1 s, inválido no dead-letter e `MERGE`
   idempotente com 120/120 reconciliados.
+- **Frontend de demonstração, bônus pedido pelo usuário em 01/12 — fora do
+  escopo contratado.** React + um BFF FastAPI no mesmo serviço Cloud Run
+  (`frontend/bff/` e `frontend/app/`), público
+  (`scripts/tf/frontend_deploy.sh`). Uma tela com o formulário dos 19 campos
+  do contrato (lido de `schemas/features.json` via `GET /api/schema`, nunca
+  hardcoded) e dois voos de exemplo, chamando `/predict` e `/explain` em
+  paralelo. A `anac-api` continua privada: o BFF repassa a chamada com o
+  token de identidade da conta padrão do Compute (mesmo padrão de
+  `streaming/dataflow/pipeline/inference.py::TokenIdentidadeGoogle`, copiado
+  — o repositório não tem pacote Python compartilhado entre `api/`,
+  `streaming/dataflow/` e `frontend/bff/`), que já tem `roles/run.invoker` na
+  `anac-api`; nenhuma mudança de IAM. `POST /predict` da `anac-api` não
+  devolve `nivel_risco` (só `/predict/lote` tem); o BFF recalcula com os
+  mesmos limiares (`risco.py`, cópia de `api/app/main.py::nivel_risco`).
+  Testado de ponta a ponta em container Docker (build multi-stage Node+Python
+  validado, 17 testes do BFF passando, erro de conexão com a `anac-api`
+  devolvendo 502 corretamente). Isolado do roteiro avaliado: se falhar no
+  dia, não afeta n8n/Dataflow/API.
 
 ## Ambiente GCP — leia antes de mexer
 

@@ -19,3 +19,8 @@ metar/
 
 # variaveis de ambiente locais (use .env.example como modelo)
 .env
+
+# frontend (Trabalho Final, bonus): dependencias e build do React
+node_modules/
+frontend/app/dist/
+*.tsbuildinfo

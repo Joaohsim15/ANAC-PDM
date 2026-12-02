@@ -1,0 +1,25 @@
+[project]
+name = "anac-frontend-bff"
+version = "1.0.0"
+description = "Backend-for-frontend do frontend de demonstracao (Trabalho Final, bonus): serve o React e repassa chamadas a anac-api"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    # token de identidade do servidor de metadados, para chamar a anac-api privada
+    # (requests e dependencia de google.auth.transport.requests, nao vem com o google-auth)
+    "google-auth>=2.34",
+    "requests>=2.32",
+    # dashboard de operacao: le as views de saude/desempenho do BigQuery
+    "google-cloud-bigquery>=3.25",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

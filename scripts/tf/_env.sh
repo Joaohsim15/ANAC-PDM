@@ -23,6 +23,10 @@ N8N_SECRET_DB_PASSWORD="${N8N_SECRET_DB_PASSWORD:-anac-n8n-db-password}"
 N8N_SECRET_ENCRYPTION_KEY="${N8N_SECRET_ENCRYPTION_KEY:-anac-n8n-encryption-key}"
 N8N_SERVICE_ACCOUNT="${N8N_SERVICE_ACCOUNT:-}"
 
+# frontend de demonstracao (bonus, fora do escopo contratado): React + BFF
+# no mesmo Cloud Run, publico, repassando chamadas a API privada
+FRONTEND_SERVICE="${FRONTEND_SERVICE:-anac-frontend}"
+
 log() { printf '\033[1;35m[tf]\033[0m %s\n' "$*"; }
 
 # URL de um servico do Cloud Run (vazio se nao existir)
