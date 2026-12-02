@@ -90,6 +90,7 @@ Cloud SQL e sobrevive a novos deploys e ao scale-to-zero.
 | n8n no Cloud Run | por uso; com `--demo`, CPU sempre ligada | `scripts/tf/n8n_deploy.sh --demo` | `scripts/tf/n8n_deploy.sh` |
 | API no Cloud Run | por uso | `scripts/t2/api_deploy.sh --demo` | `scripts/t2/api_deploy.sh` |
 | Simulador (Cloud Run Job) | só enquanto executa | — | — |
+| Frontend de demonstração (bônus) | por uso | `scripts/tf/frontend_deploy.sh --demo` | `scripts/tf/frontend_deploy.sh` |
 
 Regras:
 
@@ -100,7 +101,7 @@ Regras:
   apresentação o n8n escala a zero, e o TF-02 e o TF-03 não rodam sozinhos (é
   o esperado).
 - Ao fim de cada sessão: Vertex sem modelo implantado, Dataflow sem job
-  `Running`, n8n e API em `min-instances=0` (o n8n também com
+  `Running`, n8n, API e frontend em `min-instances=0` (o n8n também com
   `--cpu-throttling`) e Cloud SQL parado. Confira com o bloco do §4.4.
 - n8n com `min-instances=0` mas CPU sempre alocada é cobrado como se estivesse
   ligado: qualquer aba aberta da UI acorda a instância, e o TF-02 passa a gravar
@@ -316,9 +317,43 @@ novembro de 2026.
 (cd api && uv run --group dev pytest -q)
 (cd streaming/dataflow && uv run --no-project --with-requirements requirements.txt --with pytest python -m pytest -q tests)
 (cd streaming/producer && uv run --no-project --with "apache-beam[gcp]==2.77.0" --with-requirements requirements.txt --with pytest python -m pytest -q tests)
+(cd frontend/bff && uv run --group dev pytest -q)
 ```
 
 Os testes do ramo de voos sobem uma API HTTP local que falha na primeira
 chamada e respondem na segunda. Eles conferem que o lote é uma única
 requisição, que o retry acontece e que, com a API fora do ar, o lote vai para
 o dead-letter sem derrubar o pipeline.
+
+---
+
+## 7. Frontend de demonstração (bônus)
+
+React + um pequeno BFF (backend-for-frontend) FastAPI, no mesmo serviço Cloud
+Run, público. É um extra para a apresentação — **não faz parte do escopo
+contratado nem do roteiro de avaliação**: uma tela com o formulário dos 19
+campos do contrato (com dois voos de exemplo prontos) que chama `/predict` e
+`/explain` e mostra a probabilidade, o nível de risco e a contribuição de
+cada feature.
+
+A `anac-api` continua privada (decisão já tomada, ver `CLAUDE.md`). O React
+nunca fala com ela direto: só fala com o BFF, same-origin, sem CORS. O BFF
+repassa a chamada usando o token de identidade da conta padrão do Compute
+(servidor de metadados do Cloud Run) — a mesma conta já tem
+`roles/run.invoker` na `anac-api` (seção 2 acima), então nenhuma mudança de
+IAM é necessária.
+
+```bash
+./scripts/tf/frontend_deploy.sh          # min-instances=0
+./scripts/tf/frontend_deploy.sh --demo   # min-instances=1, sem cold start na apresentacao
+```
+
+O comando imprime a URL pública do serviço. Estrutura do código:
+`frontend/bff/` (FastAPI) e `frontend/app/` (React + Vite + TypeScript),
+testes em `frontend/bff/tests/`.
+
+**Isolamento.** Se este serviço cair ou não subir no dia, o roteiro principal
+da seção 4 (n8n → Dataflow → BigQuery) não depende dele em nenhuma direção —
+segue de pé. Plano B: `curl` com `gcloud auth print-identity-token` direto na
+`anac-api` (README, seção "Chamar a API"), mesma funcionalidade sem o
+frontend.

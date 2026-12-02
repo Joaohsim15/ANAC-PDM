@@ -44,7 +44,7 @@ log "deploy ${N8N_SERVICE} (min-instances=${MIN_INSTANCES})"
 gcloud run deploy "${N8N_SERVICE}" --project "${PROJECT_ID}" --region "${REGION}" \
   --image "${IMAGE}" ${SA_FLAG[@]+"${SA_FLAG[@]}"} \
   --allow-unauthenticated --port 5678 \
-  --cpu 1 --memory 2Gi "${CPU_FLAG[@]}" \
+  --cpu 1 --memory 2Gi --cpu-boost "${CPU_FLAG[@]}" \
   --min-instances "${MIN_INSTANCES}" --max-instances 1 \
   --add-cloudsql-instances "${SQL_CONN}" \
   --set-secrets "DB_POSTGRESDB_PASSWORD=${N8N_SECRET_DB_PASSWORD}:latest,N8N_ENCRYPTION_KEY=${N8N_SECRET_ENCRYPTION_KEY}:latest" \

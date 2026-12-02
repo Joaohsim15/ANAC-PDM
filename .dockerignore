@@ -11,3 +11,5 @@ terraform/
 **/.terraform
 **/*.tfstate*
 .env
+**/node_modules
+frontend/app/dist

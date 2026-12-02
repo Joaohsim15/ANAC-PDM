@@ -12,6 +12,7 @@ observações meteorológicas **METAR** dos aeroportos.
 | Guia do Trabalho Final | [`docs/tf-operacao.md`](docs/tf-operacao.md): ligar, desligar e demonstrar |
 | API no Cloud Run | <https://anac-api-945558234213.us-central1.run.app> — **privada**, ver [Chamar a API](#chamar-a-api) |
 | Workflows do n8n | [`orchestration/n8n/workflows/`](orchestration/n8n/workflows/) (JSON exportável) |
+| Frontend de demonstração (bônus) | React + BFF no Cloud Run, público — ver `docs/tf-operacao.md` §7 (`frontend/`), fora do escopo contratado |
 | Versões entregues | tags [`v1-medallion`](https://github.com/Joaohsim15/ANAC-PDM/tree/v1-medallion), [`v2-streaming`](https://github.com/Joaohsim15/ANAC-PDM/tree/v2-streaming), `v3-final` |
 
 ---
@@ -97,6 +98,13 @@ flowchart LR
 - **Orquestração**: quatro workflows n8n disparam o gerador, checam a saúde de
   Cloud Run, Vertex, Dataflow e BigQuery, reprocessam a Gold todo dia e
   registram tudo em `tb_anac_orquestracao_log`.
+- **Frontend de demonstração (bônus, fora do diagrama acima e do escopo
+  contratado)**: React + um BFF FastAPI no mesmo Cloud Run (`frontend/`), com
+  um formulário dos 19 campos do contrato que chama `/predict` e `/explain` e
+  mostra a probabilidade, o risco e a explicação por feature. A `anac-api`
+  continua privada — o BFF repassa a chamada com o token de identidade da
+  conta padrão do Compute, sem expor a API nem precisar de CORS. Detalhe em
+  `docs/tf-operacao.md` §7.
 
 [`schemas/features.json`](schemas/features.json) é o contrato único de features,
 usado pela Gold, pelo `CREATE MODEL`, pela API, pelo Dataflow e pelos dois
@@ -118,6 +126,9 @@ simuladores: 10 variáveis do voo e 9 de clima.
 
 ```text
 api/                  # API FastAPI + Dockerfile + cloudbuild.yaml (Cloud Run)
+frontend/             # bonus, fora do escopo contratado: React + BFF (Cloud Run)
+  bff/                # backend-for-frontend FastAPI: repassa /predict e /explain
+  app/                # React + Vite + TypeScript
 streaming/
   producer/           # simuladores de voos (Cloud Run Job) e de METAR -> Pub/Sub
   dataflow/           # pipeline Beam: validacao, chamada a API em lote, BigQuery + dead-letter
@@ -185,12 +196,23 @@ Na UI do n8n, *TF-01 · Fluxo em tempo real* dispara o simulador e confere as
 predições no BigQuery. Guia completo, custos e roteiro da demo:
 [`docs/tf-operacao.md`](docs/tf-operacao.md).
 
+### Frontend de demonstração (bônus)
+
+```bash
+./scripts/tf/frontend_deploy.sh --demo   # build (React + BFF) e deploy publico no Cloud Run
+```
+
+Fora do escopo contratado — um formulário para testar o modelo sem montar o
+JSON a mão. Detalhe, custo e isolamento do resto da demo:
+[`docs/tf-operacao.md`](docs/tf-operacao.md) §7.
+
 ### Testes
 
 ```bash
 (cd api && uv run --group dev pytest -q)
 (cd streaming/dataflow && uv run --no-project --with-requirements requirements.txt --with pytest python -m pytest -q tests)
 (cd streaming/producer && uv run --no-project --with "apache-beam[gcp]==2.77.0" --with-requirements requirements.txt --with pytest python -m pytest -q tests)
+(cd frontend/bff && uv run --group dev pytest -q)
 ```
 
 ## Chamar a API
